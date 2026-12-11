@@ -2,6 +2,15 @@
 
 class pb2bTender extends pb2bWaproObject
 {
+    /** Находит заявку поставщика на этот тендер или возвращает null. */
+    public function getApplicationBySupplier(int $company_id): ?pb2bTenderApplication
+    {
+        $application = (new pb2bTenderApplicationModel())->getByField(array(
+            'tender_id' => (int) $this->id,
+            'supplier_company_id' => $company_id,
+        ));
+        return $application ? new pb2bTenderApplication((int) $application['id']) : null;
+    }
 
     protected function preSave(array &$data): array
     {
@@ -130,9 +139,7 @@ class pb2bTender extends pb2bWaproObject
     public static function getTypeConfigByCode(string $type_code): ?array
     {
         $type_code = trim($type_code);
-        if ($type_code === '') {
-            return null;
-        }
+        if ($type_code === '') return null;
         $by_code = (array) pb2bWaproHelper::getConfigOption('tender_types', 'code');
         $row = $by_code[$type_code] ?? null;
         return is_array($row) ? $row : null;
@@ -265,14 +272,30 @@ class pb2bTender extends pb2bWaproObject
         return (new pb2bTenderDocumentCollection())->getByTenderId((int) $this->id, $kind);
     }
 
-    public function getItems(): array
+    public function getItems(bool $hide_price = false): array
     {
-        return (new pb2bTenderItemCollection())->getByTenderId((int) $this->id);
+        return (new pb2bTenderItemCollection())->getByTenderId((int) $this->id, $hide_price);
     }
 
     public function getClassifiers(): array
     {
         return (new pb2bTenderClassifierCollection())->getByTenderId((int) $this->id);
+    }
+
+
+    // проверка есть ли у этого тендера эта приглашённая компания
+    public function hasInvitationFromSupplier(int $company_id): bool
+    {
+        if ((int) $this->id <= 0 || $company_id <= 0) return false;
+        $invitations = (new pb2bTenderInvitationCollection(array('col' => array(
+            'tender_id' => array('value' => (int) $this->id),
+            'supplier_company_id' => array('value' => $company_id),
+        ))))->getCollection(array(
+            'key' => false,
+            'select' => array('id' => null),
+            'limit' => 1,
+        ));
+        return !empty($invitations);
     }
 
     public function getInvitations(): array

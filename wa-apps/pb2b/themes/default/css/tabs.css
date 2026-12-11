@@ -103,3 +103,33 @@ ul.tabs:not(.vertical) > li.selected > a {
 
 
 
+
+
+ul.tabs:not(.vertical).tabs--segmented {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px;
+    border-radius: var(--input-radius-md);
+    background: var(--gray-50);
+    box-shadow: none;
+}
+
+ul.tabs.tabs--segmented > li {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+ul.tabs:not(.vertical).tabs--segmented > li > a {
+    justify-content: center;
+    min-height: 36px;
+    box-sizing: border-box;
+    border-radius: var(--badge-radius-md);
+    text-align: center;
+    box-shadow: none;
+}
+
+ul.tabs:not(.vertical).tabs--segmented > li.selected > a {
+    background: var(--white);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}

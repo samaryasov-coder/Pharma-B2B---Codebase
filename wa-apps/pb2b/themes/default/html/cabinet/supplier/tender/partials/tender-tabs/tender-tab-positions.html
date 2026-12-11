@@ -1,0 +1,31 @@
+<div class="tab-content tender-page__panel tender-page__panel--positions tender-page__panel--with-aside" role="tabpanel" data-tab="positions" hidden>
+    <div class="tender-page__main tender-notice">
+        {if $items}
+            <div class="tender-positions">
+                {foreach $items as $item}
+                    <article class="tender-positions__card">
+                        <div class="tender-positions__top">
+                        <div class="tender-positions__heading">
+                            <span class="tender-positions__number">Позиция {$item@iteration}</span>
+                            <h3 class="tender-positions__name">{$item.name|default:'—'|escape}</h3>
+                        </div>
+                        <dl class="tender-positions__fields">
+                            <div><dt>Количество</dt><dd>{if isset($item.qty)}{$item.qty|number_format:3:',':' '|regex_replace:'/,?0+$/':''|escape}{else}—{/if} {$item.unit|default:''|escape}</dd></div>
+                            <div><dt>НДС</dt><dd>{if isset($item.vat_rate) && $item.vat_rate !== ''}{$item.vat_rate|escape}{else}—{/if}</dd></div>
+                            <div><dt>НМЦ позиции</dt><dd>{if isset($item.max_price_no_vat)}{$item.max_price_no_vat|number_format:2:',':' '|escape} ₽{else}—{/if}</dd></div>
+                        </dl>
+                        </div>
+                        <dl class="tender-positions__details">
+                            <div><dt>Место поставки</dt><dd>{$item.delivery_place|default:'—'|escape}</dd></div>
+                            <div><dt>Комментарий</dt><dd>{$item.comment|default:'—'|escape|nl2br}</dd></div>
+                            <div><dt>Документ</dt><dd>{if $item.file_link_id && $item.file_name}<a href="/api/supplier/tender/{$tender.id|intval}/documents/download/?scope=item&amp;item_id={$item.id|intval}" hx-boost="false">{$item.file_name|escape}</a>{else}—{/if}</dd></div>
+                        </dl>
+                    </article>
+                {/foreach}
+            </div>
+        {else}
+            <p class="hint">Позиции тендера пока не добавлены.</p>
+        {/if}
+    </div>
+    {include file="html/cabinet/supplier/tender/partials/tender-side-panel.html"}
+</div>

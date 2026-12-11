@@ -72,6 +72,10 @@
     min-width: 0;
 }
 
+.tender-page__aside-content[hidden] {
+    display: none;
+}
+
 @media (max-width: 1100px) {
     .tender-page__panel--with-aside.tab-content:not([hidden]) {
         grid-template-columns: minmax(0, 1fr);

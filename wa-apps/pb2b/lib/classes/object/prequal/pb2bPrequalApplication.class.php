@@ -17,6 +17,14 @@ class pb2bPrequalApplication extends pb2bWaproObject
         return (new pb2bPrequalApplicationHistoryCollection())->getByApplicationId((int) $this->id);
     }
 
+    public static function canDecideStatus(int $status_id): bool
+    {
+        return in_array(pb2bPrequalApplicationStatus::tryFromId($status_id), array(
+            pb2bPrequalApplicationStatus::SUBMITTED,
+            pb2bPrequalApplicationStatus::IN_REVIEW,
+        ), true);
+    }
+
     public function canEdit(): bool
     {
         return (int) $this->id > 0

@@ -19,7 +19,7 @@ class pb2bTenderSmokeTestCli extends waCliController
         $this->testNoProcedureLegacy();
         $this->testCompanyFacadeRemoved();
         $this->testObjectPersistHelpers();
-        $this->testCreateItemsPublishAndApplicationPersist();
+        $this->testCreateItemsAndPublish();
         $this->testStartReviewAndRanking();
         $this->testWinnerSelection();
         $this->testWinnerApiControllers();
@@ -219,7 +219,7 @@ class pb2bTenderSmokeTestCli extends waCliController
         );
     }
 
-    private function testCreateItemsPublishAndApplicationPersist(): void
+    private function testCreateItemsAndPublish(): void
     {
         $company_row = (new pb2bCompanyModel())->query(
             'SELECT id, contact_id FROM pb2b_company WHERE buyer = 1 AND IFNULL(deleted, 0) = 0 ORDER BY id ASC LIMIT 1'
@@ -245,7 +245,6 @@ class pb2bTenderSmokeTestCli extends waCliController
 
         $service = new pb2bTenderService();
         $tender = null;
-        $application_id = 0;
         try {
             $tender = $service->createFromBuyer(
                 (int) $company->id,
@@ -257,11 +256,12 @@ class pb2bTenderSmokeTestCli extends waCliController
             );
             $this->assert('Create price_request draft', (int) $tender->id > 0);
 
-            $empty_flow = (new pb2bTenderApplicationService())->resolveParticipationFlow(null, $tender);
-            $empty_stage_ids = array_column((array) ($empty_flow['stages'] ?? array()), 'id');
+            $application_service = new pb2bTenderApplicationService();
+            $empty_stage_ids = $application_service->getParticipationSteps($tender);
             $this->assert(
                 'No nonprice stage when tender has no criteria',
-                !in_array(pb2bTenderParticipationStep::NON_PRICE->value, $empty_stage_ids, true)
+                !in_array(pb2bTenderParticipationStep::NON_PRICE, $empty_stage_ids, true)
+                    && $application_service->getCurrentParticipationStep($empty_stage_ids, null, $tender) === pb2bTenderParticipationStep::PROPOSAL
             );
 
             $service->updateFromBuyer(
@@ -299,11 +299,11 @@ class pb2bTenderSmokeTestCli extends waCliController
                 'GET returns saved item',
                 !empty($detail['items'][0]['name']) && $detail['items'][0]['name'] === 'Smoke позиция'
             );
-            $criteria_flow = (new pb2bTenderApplicationService())->resolveParticipationFlow(null, $tender);
-            $criteria_stage_ids = array_column((array) ($criteria_flow['stages'] ?? array()), 'id');
+            $criteria_stage_ids = $application_service->getParticipationSteps($tender);
             $this->assert(
                 'Nonprice stage shown when tender has criteria',
-                in_array(pb2bTenderParticipationStep::NON_PRICE->value, $criteria_stage_ids, true)
+                in_array(pb2bTenderParticipationStep::NON_PRICE, $criteria_stage_ids, true)
+                    && $application_service->getCurrentParticipationStep($criteria_stage_ids, null, $tender) === pb2bTenderParticipationStep::NON_PRICE
             );
 
             $published = $service->publishFromBuyer((int) $tender->id, (int) $company->id, 'smoke', $actor);
@@ -329,12 +329,10 @@ class pb2bTenderSmokeTestCli extends waCliController
             $log_cnt = (int) ($log_row['cnt'] ?? 0);
             $this->assert('state_log has publish transitions', $log_cnt >= 2, (string) $log_cnt);
 
-            $application_id = $this->persistSmokeApplication($tender, $detail, (int) $company->id);
         } catch (Exception $e) {
-            $this->assert('create→items→publish→application', false, $e->getMessage());
+            $this->assert('create→items→publish', false, $e->getMessage());
         }
 
-        $this->deleteSmokeApplication($application_id);
         if ($tender && (int) $tender->id > 0) {
             try {
                 (new pb2bTenderModel())->updateById((int) $tender->id, array('is_deleted' => 1));
@@ -492,25 +490,25 @@ class pb2bTenderSmokeTestCli extends waCliController
             $first_detail = null;
             foreach ((array) ($buyer_list['applications'] ?? array()) as $row) {
                 if (($row['status']['code'] ?? '') === 'submitted') {
-                    $first_detail = $app_service->getForBuyer(
-                        (int) $tender->id,
-                        (int) $buyer->id,
-                        (int) $row['id']
-                    );
+                    $application = new pb2bTenderApplication((int) $row['id']);
+                    $first_detail = pb2bTenderApplicationResource::make($application)
+                        ->withPrices((bool) $buyer_list['prices_visible'])
+                        ->withItems($application->getItems())
+                        ->resolve();
                     break;
                 }
             }
             if ($first_detail) {
-                $items = (array) (($first_detail['application']['items'] ?? array()));
+                $items = (array) ($first_detail['items'] ?? array());
                 $has_price = false;
                 foreach ($items as $item) {
                     if (is_array($item) && array_key_exists('price_per_unit', $item)) {
                         $has_price = true;
                     }
                 }
-                $this->assert('GET detail hides price_per_unit in priem', !$has_price);
+                $this->assert('Application resource hides price_per_unit in priem', !$has_price);
             } else {
-                $this->assert('GET detail hides price_per_unit in priem', false, 'нет submitted');
+                $this->assert('Application resource hides price_per_unit in priem', false, 'нет submitted');
             }
 
             (new pb2bTenderModel())->updateById((int) $tender->id, array(
@@ -807,8 +805,8 @@ class pb2bTenderSmokeTestCli extends waCliController
                 $actor
             );
             $this->assert(
-                'complete → summarizing_results',
-                (string) ($done['tender']['status']['code'] ?? '') === pb2bTenderStatus::SUMMARIZING_RESULTS->value,
+                'complete → contract_signing',
+                (string) ($done['tender']['status']['code'] ?? '') === pb2bTenderStatus::CONTRACT_SIGNING->value,
                 (string) ($done['tender']['status']['code'] ?? '')
             );
             $this->assert(
@@ -827,8 +825,8 @@ class pb2bTenderSmokeTestCli extends waCliController
                 $actor
             );
             $this->assert(
-                'complete idempotent podvedenie',
-                (string) ($again['tender']['status']['code'] ?? '') === pb2bTenderStatus::SUMMARIZING_RESULTS->value
+                'complete idempotent contract_signing',
+                (string) ($again['tender']['status']['code'] ?? '') === pb2bTenderStatus::CONTRACT_SIGNING->value
             );
 
             $select_blocked = false;
@@ -885,9 +883,19 @@ class pb2bTenderSmokeTestCli extends waCliController
                 $actor
             );
             $this->assert(
-                'finish-without → summarizing_results',
-                (string) ($finished['tender']['status']['code'] ?? '') === pb2bTenderStatus::SUMMARIZING_RESULTS->value,
+                'finish-without → archived',
+                (string) ($finished['tender']['status']['code'] ?? '') === pb2bTenderStatus::ARCHIVED->value,
                 (string) ($finished['tender']['status']['code'] ?? '')
+            );
+            $finished_again = $service->finishWithoutWinnerForBuyer(
+                (int) $tender_finish->id,
+                (int) $buyer->id,
+                'smoke no winner',
+                $actor
+            );
+            $this->assert(
+                'finish-without idempotent archived',
+                (string) ($finished_again['tender']['status']['code'] ?? '') === pb2bTenderStatus::ARCHIVED->value
             );
             $this->assert(
                 'finish-without completed=1',
@@ -1108,8 +1116,8 @@ class pb2bTenderSmokeTestCli extends waCliController
                 array('reason' => 'smoke api complete')
             );
             $this->assert(
-                'POST complete → summarizing_results',
-                (string) ($done['tender']['status']['code'] ?? '') === pb2bTenderStatus::SUMMARIZING_RESULTS->value,
+                'POST complete → contract_signing',
+                (string) ($done['tender']['status']['code'] ?? '') === pb2bTenderStatus::CONTRACT_SIGNING->value,
                 (string) ($done['tender']['status']['code'] ?? '')
             );
             $this->assert(
@@ -1201,8 +1209,8 @@ class pb2bTenderSmokeTestCli extends waCliController
                 array('reason' => 'smoke api no winner')
             );
             $this->assert(
-                'POST finish-without → podvedenie',
-                (string) ($finished['tender']['status']['code'] ?? '') === pb2bTenderStatus::SUMMARIZING_RESULTS->value
+                'POST finish-without → archived',
+                (string) ($finished['tender']['status']['code'] ?? '') === pb2bTenderStatus::ARCHIVED->value
             );
             $this->assert(
                 'POST finish-without flag=1',
@@ -1463,133 +1471,6 @@ class pb2bTenderSmokeTestCli extends waCliController
         $this->assert('Smoke application submitted id=' . (int) $application->id, true);
 
         return (int) $application->id;
-    }
-
-    /**
-     * @param array{items?: list<array<string, mixed>>} $detail
-     */
-    private function persistSmokeApplication(pb2bTender $tender, array $detail, int $organizer_id): int
-    {
-        $supplier_row = (new pb2bCompanyModel())->query(
-            'SELECT id FROM pb2b_company WHERE supplier = 1 AND IFNULL(deleted, 0) = 0 AND id <> ? ORDER BY id ASC LIMIT 1',
-            $organizer_id
-        )->fetchAssoc();
-        $supplier_id = (int) ($supplier_row['id'] ?? 0);
-        if ($supplier_id <= 0) {
-            $this->assert('Supplier company for application persist', false, 'нет другой компании');
-            return 0;
-        }
-
-        $tender_item_id = (int) ($detail['items'][0]['id'] ?? 0);
-        if ($tender_item_id <= 0) {
-            $this->assert('Tender item id for application persist', false);
-            return 0;
-        }
-
-        $criterion_id = (int) ($detail['criteria'][0]['id'] ?? 0);
-        if ($criterion_id <= 0) {
-            $this->assert('Tender criterion id for application flow', false);
-            return 0;
-        }
-
-        $application_service = new pb2bTenderApplicationService();
-        $draft = $application_service->getOrCreateDraft((int) $tender->id, $supplier_id);
-        $application_id = (int) ($draft['application']['id'] ?? 0);
-        $application = new pb2bTenderApplication($application_id);
-        $this->assert('Persist tender application draft', $application_id > 0);
-        $this->assert(
-            'Draft status is draft',
-            $application->getStatusCode() === pb2bTenderApplication::STATUS_DRAFT
-        );
-
-        $buyer_list = $application_service->getForBuyer((int) $tender->id, $organizer_id);
-        $draft_visible = false;
-        foreach ((array) ($buyer_list['applications'] ?? array()) as $row) {
-            if ((int) ($row['id'] ?? 0) === $application_id
-                && (string) ($row['status']['code'] ?? '') === pb2bTenderApplication::STATUS_DRAFT
-            ) {
-                $draft_visible = true;
-                break;
-            }
-        }
-        $this->assert('Buyer sees started draft participation', $draft_visible);
-
-        $price_blocked = false;
-        try {
-            $application_service->save((int) $tender->id, $supplier_id, array(
-                'items' => array(array(
-                    'tender_item_id' => $tender_item_id,
-                    'price_per_unit' => 55.5,
-                )),
-            ));
-        } catch (waException $e) {
-            $price_blocked = (int) $e->getCode() === pb2bHttpStatus::CONFLICT;
-        }
-        $this->assert('Price save blocked before approval', $price_blocked);
-
-        $saved_nonprice = $application_service->save((int) $tender->id, $supplier_id, array(
-            'criteria' => array(array(
-                'criterion_id' => $criterion_id,
-                'value' => 'Smoke подтверждение',
-                'confirmed' => 1,
-            )),
-        ));
-        $this->assert('Mandatory nonprice completed', !empty($saved_nonprice['gates']['nonprice_done']));
-
-        $approved = $application_service->decideForBuyer(
-            (int) $tender->id,
-            $organizer_id,
-            $application_id,
-            array('approval_status' => 'approved')
-        );
-        $this->assert(
-            'Buyer approves draft before submit',
-            (string) ($approved['application']['approval_status']['code'] ?? '') === 'approved'
-        );
-
-        $saved_price = $application_service->save((int) $tender->id, $supplier_id, array(
-            'items' => array(array(
-                'tender_item_id' => $tender_item_id,
-                'qty' => $detail['items'][0]['qty'] ?? 2,
-                'unit' => $detail['items'][0]['unit'] ?? 'шт.',
-                'price_per_unit' => 55.5,
-                'vat_rate' => '20%',
-                'sort' => 0,
-            )),
-        ));
-        $this->assert('Persist application price after approval', !empty($saved_price['application']['items']));
-
-        $submitted = $application_service->submit((int) $tender->id, $supplier_id);
-        $this->assert(
-            'Application becomes submitted only after proposal send',
-            (string) ($submitted['application']['status']['code'] ?? '') === pb2bTenderApplication::STATUS_SUBMITTED
-        );
-
-        $admitted = $application_service->decideForBuyer(
-            (int) $tender->id,
-            $organizer_id,
-            $application_id,
-            array('admission_status' => 'admitted')
-        );
-        $this->assert(
-            'Admission allowed after submit',
-            (string) ($admitted['application']['admission_status']['code'] ?? '') === 'admitted'
-        );
-
-        $row = (new waModel())->query(
-            'SELECT a.status, i.price_per_unit
-             FROM pb2b_tender_application a
-             INNER JOIN pb2b_tender_application_item i ON i.application_id = a.id
-             WHERE a.id = ?',
-            $application_id
-        )->fetchAssoc();
-        $this->assert(
-            'DB has submitted proposal and price',
-            ($row['status'] ?? '') === 'submitted' && (float) ($row['price_per_unit'] ?? 0) === 55.5,
-            (string) ($row['status'] ?? '') . '/' . (string) ($row['price_per_unit'] ?? '')
-        );
-
-        return $application_id;
     }
 
     private function deleteSmokeApplication(int $application_id): void

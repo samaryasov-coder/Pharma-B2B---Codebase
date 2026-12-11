@@ -73,8 +73,7 @@ class pb2bTenderApplication extends pb2bWaproObject
     public function canEdit(pb2bTender $tender): bool
     {
         return $this->canChangeInTender($tender)
-            && ($this->getStatusCode() === self::STATUS_DRAFT
-                || ($this->getStatusCode() === self::STATUS_SUBMITTED && $this->canRevertToDraft()));
+            && in_array($this->getStatusCode(), array(self::STATUS_DRAFT, self::STATUS_SUBMITTED), true);
     }
 
     private function canChangeInTender(pb2bTender $tender): bool
@@ -90,12 +89,6 @@ class pb2bTenderApplication extends pb2bWaproObject
         return (int) ($this->id ?? 0) > 0
             && ($tender === null || $this->canChangeInTender($tender))
             && self::isAllowedTransition($this->getStatusCode(), self::STATUS_WITHDRAWN);
-    }
-
-    public function canRevertToDraft(): bool
-    {
-        return (int) ($this->id ?? 0) > 0
-            && self::isAllowedTransition($this->getStatusCode(), self::STATUS_DRAFT);
     }
 
     /**
@@ -130,17 +123,10 @@ class pb2bTenderApplication extends pb2bWaproObject
         return $this->save($data);
     }
 
-    /**
-     * @return array{error: bool, message?: string}
-     */
-    public function applyRevertToDraft(): array
+    public function markNonPriceDone(): array
     {
-        if (!$this->canRevertToDraft()) {
-            return array('error' => true, 'message' => 'Нельзя вернуть заявку в черновик');
-        }
-
         $data = $this->data;
-        $data['status'] = self::STATUS_DRAFT;
+        $data['nonprice_done'] = 1;
 
         return $this->save($data);
     }

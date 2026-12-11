@@ -820,7 +820,7 @@
                 const methodLine = (item.type_name || 'Тендер') + (item.number ? ' №' + item.number : '');
 
                 const $card = $(`
-                    <article class="buyer-tender-card" data-id="${item.id}" data-kind="${item.kind === 'prequal' ? 'prequal' : 'tender'}">
+                    <article class="buyer-tender-card buyer-tender-card--summary" data-id="${item.id}" data-kind="${item.kind === 'prequal' ? 'prequal' : 'tender'}">
                         <div class="buyer-tender-card__main">
                             <div class="buyer-tender-card__title-row">
                                 <h3 class="buyer-tender-card__title"></h3>
@@ -834,26 +834,28 @@
                                 <span>${access}</span>
                             </div>
                         </div>
-                        <div class="buyer-tender-card__metric">
-                            <span class="buyer-tender-card__metric-label">Приглашено</span>
-                            <span class="buyer-tender-card__metric-value">${item.kind === 'prequal' ? '—' : (parseInt(item.invited_count, 10) || 0)}</span>
-                        </div>
-                        <div class="buyer-tender-card__metric">
-                            <span class="buyer-tender-card__metric-label">Участники</span>
-                            <span class="buyer-tender-card__metric-value">${item.kind === 'prequal' ? '—' : (parseInt(item.participants_count, 10) || 0)}</span>
-                        </div>
-                        <div class="buyer-tender-card__metric">
-                            <span class="buyer-tender-card__metric-label">Предложения</span>
-                            <span class="buyer-tender-card__metric-value">${item.kind === 'prequal' ? '—' : (parseInt(item.proposals_count, 10) || 0)}</span>
-                        </div>
-                        <div class="buyer-tender-card__deadline">
-                            <span class="buyer-tender-card__metric-label">Окончание приёма заявок</span>
-                            <div class="buyer-tender-card__deadline-row">
-                                <span class="buyer-tender-card__metric-value${expired ? ' is-expired' : ''}">${deadline}</span>
-                                ${daysLabel ? `<span class="badge badge--shared badge--small badge--tag badge--outline ${expired ? 'disabled' : 'neutral'}">${daysLabel}</span>` : ''}
+                        <div class="buyer-tender-card__metrics">
+                            <div class="buyer-tender-card__metric">
+                                <span class="buyer-tender-card__metric-label">Приглашено</span>
+                                <span class="buyer-tender-card__metric-value">${item.kind === 'prequal' ? '—' : (parseInt(item.invited_count, 10) || 0)}</span>
                             </div>
+                            <div class="buyer-tender-card__metric">
+                                <span class="buyer-tender-card__metric-label">Участники</span>
+                                <span class="buyer-tender-card__metric-value">${item.kind === 'prequal' ? '—' : (parseInt(item.participants_count, 10) || 0)}</span>
+                            </div>
+                            <div class="buyer-tender-card__metric">
+                                <span class="buyer-tender-card__metric-label">Предложения</span>
+                                <span class="buyer-tender-card__metric-value">${item.kind === 'prequal' ? '—' : (parseInt(item.proposals_count, 10) || 0)}</span>
+                            </div>
+                            <div class="buyer-tender-card__deadline">
+                                <span class="buyer-tender-card__metric-label">Окончание приёма заявок</span>
+                                <div class="buyer-tender-card__deadline-row">
+                                    <span class="buyer-tender-card__metric-value${expired ? ' is-expired' : ''}">${deadline}</span>
+                                    ${daysLabel ? `<span class="badge badge--shared badge--small badge--tag badge--outline ${expired ? 'disabled' : 'neutral'}">${daysLabel}</span>` : ''}
+                                </div>
+                            </div>
+                            <button type="button" class="buyer-tender-card__more" aria-label="Действия" disabled>⋮</button>
                         </div>
-                        <button type="button" class="buyer-tender-card__more" aria-label="Действия" disabled>⋮</button>
                     </article>`);
                 $card.find('.buyer-tender-card__title').text(item.title || 'Без названия');
                 $card.find('.js-buyer-tender-status').text(item.status_name || '—');
@@ -4711,7 +4713,6 @@
     $.Cabinet.registerPage('tender', {
         root: null,
         tabs: null,
-        applicationTabs: null,
         tenderId: 0,
         activeTab: 'overview',
         listLoaded: false,
@@ -4719,7 +4720,6 @@
         pricesVisible: 0,
         busy: false,
         currentApplicationId: 0,
-        detailSubtab: 'lots',
         canStartReview: 0,
         reviewStarted: 0,
         rankingLoaded: false,
@@ -4735,6 +4735,9 @@
         positionalDraft: {},
 
         init: function (root) {
+            const $root = $(root);
+            if ($root.data('tender-tabs-ready')) return;
+            $root.data('tender-tabs-ready', true);
             this.root = root;
             this.tenderId = parseInt(root.getAttribute('data-id') || '0', 10) || 0;
             this.activeTab = 'overview';
@@ -4743,7 +4746,6 @@
             this.pricesVisible = 0;
             this.busy = false;
             this.currentApplicationId = 0;
-            this.detailSubtab = 'lots';
             this.canStartReview = parseInt(root.getAttribute('data-can-start-review') || '0', 10) || 0;
             this.reviewStarted = parseInt(root.getAttribute('data-review-started') || '0', 10) || 0;
             this.rankingLoaded = false;
@@ -4763,10 +4765,11 @@
             this.winnerBusy = false;
             this.resultsUiMode = 'all';
             this.positionalDraft = {};
+            const applicationId = parseInt(new URLSearchParams(window.location.search || '').get('application') || '0', 10) || 0;
             this.bindEvents();
             this.syncEvaluationChrome();
             this.syncResultsChrome();
-            this.openFromQuery();
+            this.openFromQuery(applicationId);
         },
 
         bindEvents: function () {
@@ -4794,16 +4797,6 @@
                 }
             });
 
-            this.applicationTabs = new TabsManager({
-                container: $root.find('.js-tender-application-main'),
-                contentScope: '.tender-application__panels',
-                defaultTab: 'lots',
-                hashSync: false,
-                onChange: function ({ tab }) {
-                    self.detailSubtab = String(tab || 'lots');
-                }
-            });
-
             $root.on('click', '.js-buyer-copy-address', function () {
                 const button = this;
                 const text = $(button).closest('.buyer-tender-overview__value-row')
@@ -4821,51 +4814,91 @@
                 }
             });
 
+            $root.on('click', '.js-application-admit', function () {
+                const url = '/api/buyer/tender/' + self.tenderId + '/applications/' + self.currentApplicationId + '/decision/';
+                $.DialogManager.confirm({
+                    type: 'success',
+                    title: 'Принять заявку?',
+                    message: 'После принятия изменить решение нельзя.',
+                    confirmText: 'Принять',
+                    width: 560,
+                    ajaxSubmitUrl: url,
+                    ajaxSubmitData: {admission_status: 'admitted'},
+                    onConfirm: function (reply) {
+                        if (reply && !reply.error) $.Cabinet.htmxReload();
+                    }
+                });
+            });
+
+            $root.on('click', '.js-application-reject', function () {
+                const url = '/api/buyer/tender/' + self.tenderId + '/applications/' + self.currentApplicationId + '/decision/';
+                const dialog = new $.DialogManager({
+                    title: 'Отклонить заявку?',
+                    width: 560,
+                    content: $root.find('.js-application-reject-form').html(),
+                    onOpen: function ($container) {
+                        const $form = $container.find('form');
+                        $form.on('submit', function (event) {
+                            event.preventDefault();
+                            $.fRequest({
+                                url: url,
+                                data: {admission_status: 'rejected', comment: $form.find('[name="comment"]').val()},
+                                button: $form.find('[type="submit"]'),
+                                onSuccess: function () {
+                                    dialog.close();
+                                    $.Cabinet.htmxReload();
+                                }
+                            });
+                        });
+                    }
+                });
+            });
+
             $root.on('click', '.js-tender-participant-chat', function (event) {
                 event.preventDefault();
                 event.stopPropagation();
             });
 
-            $root.on('click', '.js-tender-participants-back', function () {
-                self.showListView();
-            });
+            //             $root.on('click', '.js-tender-participants-back', function () {
+            //                 self.showListView();
+            //             });
 
-            $root.on('click', '.js-tender-application-decision-approve', function () {
-                const gate = String(this.getAttribute('data-gate') || '');
-                const code = String(this.getAttribute('data-code') || '');
-                if (gate && code) {
-                    self.submitDecision(gate, code, '');
-                }
-            });
+            //             $root.on('click', '.js-tender-application-decision-approve', function () {
+            //                 const gate = String(this.getAttribute('data-gate') || '');
+            //                 const code = String(this.getAttribute('data-code') || '');
+            //                 if (gate && code) {
+            //                     self.submitDecision(gate, code, '');
+            //                 }
+            //             });
 
-            $root.on('click', '.js-tender-application-decision-reject-open', function () {
-                const $card = $(this).closest('.js-tender-application-decision-card');
-                $card.find('.js-tender-application-decision-reject-form').prop('hidden', false);
-                $card.find('.js-tender-application-decision-reject-comment').trigger('focus');
-            });
+            //             $root.on('click', '.js-tender-application-decision-reject-open', function () {
+            //                 const $card = $(this).closest('.js-tender-application-decision-card');
+            //                 $card.find('.js-tender-application-decision-reject-form').prop('hidden', false);
+            //                 $card.find('.js-tender-application-decision-reject-comment').trigger('focus');
+            //             });
 
-            $root.on('click', '.js-tender-application-decision-reject-cancel', function () {
-                const $form = $(this).closest('.js-tender-application-decision-reject-form');
-                $form.prop('hidden', true);
-                $form.find('.js-tender-application-decision-reject-comment').val('');
-            });
+            //             $root.on('click', '.js-tender-application-decision-reject-cancel', function () {
+            //                 const $form = $(this).closest('.js-tender-application-decision-reject-form');
+            //                 $form.prop('hidden', true);
+            //                 $form.find('.js-tender-application-decision-reject-comment').val('');
+            //             });
 
-            $root.on('click', '.js-tender-application-decision-reject-confirm', function () {
-                const $card = $(this).closest('.js-tender-application-decision-card');
-                const gate = String($card.attr('data-gate') || '');
-                const code = String(this.getAttribute('data-code') || '');
-                const comment = String($card.find('.js-tender-application-decision-reject-comment').val() || '').trim();
-                if (!gate || !code) {
-                    return;
-                }
-                if (!comment) {
-                    $card.find('.js-tender-application-decision-error')
-                        .text('Укажите причину отклонения')
-                        .prop('hidden', false);
-                    return;
-                }
-                self.submitDecision(gate, code, comment);
-            });
+            //             $root.on('click', '.js-tender-application-decision-reject-confirm', function () {
+            //                 const $card = $(this).closest('.js-tender-application-decision-card');
+            //                 const gate = String($card.attr('data-gate') || '');
+            //                 const code = String(this.getAttribute('data-code') || '');
+            //                 const comment = String($card.find('.js-tender-application-decision-reject-comment').val() || '').trim();
+            //                 if (!gate || !code) {
+            //                     return;
+            //                 }
+            //                 if (!comment) {
+            //                     $card.find('.js-tender-application-decision-error')
+            //                         .text('Укажите причину отклонения')
+            //                         .prop('hidden', false);
+            //                     return;
+            //                 }
+            //                 self.submitDecision(gate, code, comment);
+            //             });
 
             $root.on('click', '.js-buyer-start-review', function () {
                 self.startReview();
@@ -5021,18 +5054,8 @@
             $tmp.remove();
         },
 
-        openFromQuery: function () {
-            let applicationId = 0;
-            try {
-                const params = new URLSearchParams(window.location.search || '');
-                applicationId = parseInt(params.get('application') || '0', 10) || 0;
-            } catch (e) {
-                applicationId = 0;
-            }
-            if (applicationId > 0) {
-                this.showTab('participants');
-                this.openApplication(applicationId);
-            }
+        openFromQuery: function (applicationId) {
+            if (applicationId > 0) this.openApplication(applicationId);
         },
 
         showTab: function (tab) {
@@ -5049,6 +5072,7 @@
                 return;
             }
             this.activeTab = tab;
+            if (tab !== 'participants' && this.currentApplicationId) this.showListView();
             this.replaceQuery({
                 tab: null,
                 application: tab === 'participants' ? (this.currentApplicationId || null) : null
@@ -6507,8 +6531,7 @@
             const $root = $(this.root);
             this.currentApplicationId = 0;
             $root.find('.js-tender-participants-list-view').prop('hidden', false);
-            $root.find('.js-tender-participants-detail-view').prop('hidden', true);
-            $root.find('.tender-page__panel--participants').addClass('tender-page__panel--with-aside');
+            $root.find('.js-tender-participants-detail-view, .js-tender-application-sidebar').prop('hidden', true);
             $root.find('.js-tender-participants-aside').prop('hidden', false);
             this.replaceQuery({ application: null });
         },
@@ -6516,72 +6539,71 @@
             const $root = $(this.root);
             $root.find('.js-tender-participants-list-view').prop('hidden', true);
             $root.find('.js-tender-participants-detail-view').prop('hidden', false);
-            $root.find('.tender-page__panel--participants').removeClass('tender-page__panel--with-aside');
             $root.find('.js-tender-participants-aside').prop('hidden', true);
         },
 
-        gateField: function (gate) {
-            if (gate === 'approval') {
-                return 'approval_status';
-            }
-            if (gate === 'qualification') {
-                return 'qualification_status';
-            }
-            if (gate === 'admission') {
-                return 'admission_status';
-            }
-            return '';
-        },
+        //         gateField: function (gate) {
+        //             if (gate === 'approval') {
+        //                 return 'approval_status';
+        //             }
+        //             if (gate === 'qualification') {
+        //                 return 'qualification_status';
+        //             }
+        //             if (gate === 'admission') {
+        //                 return 'admission_status';
+        //             }
+        //             return '';
+        //         },
 
-        submitDecision: function (gate, code, comment) {
-            const self = this;
-            const $root = $(this.root);
-            const field = this.gateField(gate);
-            const applicationId = this.currentApplicationId;
-            if (!field || this.tenderId <= 0 || applicationId <= 0 || this.busy) {
-                return;
-            }
+        //         submitDecision: function (gate, code, comment) {
+        //             const self = this;
+        //             const $root = $(this.root);
+        //             const field = this.gateField(gate);
+        //             const applicationId = this.currentApplicationId;
+        //             if (!field || this.tenderId <= 0 || applicationId <= 0 || this.busy) {
+        //                 return;
+        //             }
 
-            this.busy = true;
-            $root.find('.js-tender-application-decision-error').prop('hidden', true).text('');
-            $root.find('.js-tender-application-decision-approve, .js-tender-application-decision-reject-open, .js-tender-application-decision-reject-confirm')
-                .prop('disabled', true);
+        //             this.busy = true;
+        //             $root.find('.js-tender-application-decision-error').prop('hidden', true).text('');
+        //             $root.find('.js-tender-application-decision-approve, .js-tender-application-decision-reject-open, .js-tender-application-decision-reject-confirm')
+        //                 .prop('disabled', true);
 
-            const data = {};
-            data[field] = code;
-            if (comment) {
-                data.comment = comment;
-            }
+        //             const data = {};
+        //             data[field] = code;
+        //             if (comment) {
+        //                 data.comment = comment;
+        //             }
 
-            $.fRequest({
-                url: '/api/buyer/tender/' + this.tenderId + '/applications/' + applicationId + '/decision/',
-                method: 'POST',
-                showMessages: true,
-                data: data,
-                onSuccess: function (reply) {
-                    self.busy = false;
-                    self.pricesVisible = parseInt(reply.prices_visible, 10) || 0;
-                    self.renderApplicationDetail(reply.application || null);
-                    self.listLoaded = false;
-                },
-                onError: function (reply) {
-                    self.busy = false;
-                    $root.find('.js-tender-application-decision-approve, .js-tender-application-decision-reject-open, .js-tender-application-decision-reject-confirm')
-                        .prop('disabled', false);
-                    const msg = (reply && reply.message) || 'Не удалось сохранить решение';
-                    $root.find('.js-tender-application-decision-card[data-gate="' + gate + '"] .js-tender-application-decision-error')
-                        .text(msg)
-                        .prop('hidden', false);
-                }
-            }).catch(function () {
-                self.busy = false;
-                $root.find('.js-tender-application-decision-approve, .js-tender-application-decision-reject-open, .js-tender-application-decision-reject-confirm')
-                    .prop('disabled', false);
-                $root.find('.js-tender-application-decision-card[data-gate="' + gate + '"] .js-tender-application-decision-error')
-                    .text('Не удалось сохранить решение')
-                    .prop('hidden', false);
-            });
-        },
+        //             $.fRequest({
+        //                 url: '/api/buyer/tender/' + this.tenderId + '/applications/' + applicationId + '/decision/',
+        //                 method: 'POST',
+        //                 showMessages: true,
+        //                 data: data,
+        //                 onSuccess: function (reply) {
+        //                     self.busy = false;
+        //                     self.pricesVisible = parseInt(reply.prices_visible, 10) || 0;
+        //                     self.renderApplicationDetail(reply.application || null);
+        //                     self.listLoaded = false;
+        //                 },
+        //                 onError: function (reply) {
+        //                     self.busy = false;
+        //                     $root.find('.js-tender-application-decision-approve, .js-tender-application-decision-reject-open, .js-tender-application-decision-reject-confirm')
+        //                         .prop('disabled', false);
+        //                     const msg = (reply && reply.message) || 'Не удалось сохранить решение';
+        //                     $root.find('.js-tender-application-decision-card[data-gate="' + gate + '"] .js-tender-application-decision-error')
+        //                         .text(msg)
+        //                         .prop('hidden', false);
+        //                 }
+        //             }).catch(function () {
+        //                 self.busy = false;
+        //                 $root.find('.js-tender-application-decision-approve, .js-tender-application-decision-reject-open, .js-tender-application-decision-reject-confirm')
+        //                     .prop('disabled', false);
+        //                 $root.find('.js-tender-application-decision-card[data-gate="' + gate + '"] .js-tender-application-decision-error')
+        //                     .text('Не удалось сохранить решение')
+        //                     .prop('hidden', false);
+        //             });
+        //         },
 
         loadApplications: function () {
             const self = this;
@@ -6646,66 +6668,66 @@
             return dd + '.' + mm + '.' + yyyy + ', ' + hh + ':' + mi;
         },
 
-        gateBadge: function (label, status) {
-            const code = String((status && status.code) || 'not_required');
-            const name = this.statusName(status);
-            let tone = 'neutral';
-            if (code === 'approved' || code === 'passed' || code === 'admitted') {
-                tone = 'success';
-            } else if (code === 'pending') {
-                tone = 'warning';
-            } else if (code === 'rejected' || code === 'failed') {
-                tone = 'error';
-            } else if (code === 'not_required') {
-                tone = 'neutral';
-            }
-            return (
-                '<div class="tender-application-decision__head">'
-                + '<span class="tender-application-decision__label">' + this.escapeHtml(label) + '</span>'
-                + '<span class="badge badge--shared badge--small ' + this.escapeHtml(status && status.tone || tone) + '">' + this.escapeHtml(name) + '</span>'
-                + '</div>'
-            );
-        },
+        //         gateBadge: function (label, status) {
+        //             const code = String((status && status.code) || 'not_required');
+        //             const name = this.statusName(status);
+        //             let tone = 'neutral';
+        //             if (code === 'approved' || code === 'passed' || code === 'admitted') {
+        //                 tone = 'success';
+        //             } else if (code === 'pending') {
+        //                 tone = 'warning';
+        //             } else if (code === 'rejected' || code === 'failed') {
+        //                 tone = 'error';
+        //             } else if (code === 'not_required') {
+        //                 tone = 'neutral';
+        //             }
+        //             return (
+        //                 '<div class="tender-application-decision__head">'
+        //                 + '<span class="tender-application-decision__label">' + this.escapeHtml(label) + '</span>'
+        //                 + '<span class="badge badge--shared badge--small ' + this.escapeHtml(status && status.tone || tone) + '">' + this.escapeHtml(name) + '</span>'
+        //                 + '</div>'
+        //             );
+        //         },
 
-        gateDecisionCard: function (opts) {
-            const gate = String(opts.gate || '');
-            const label = String(opts.label || '');
-            const status = opts.status || null;
-            const comment = String(opts.comment || '').trim();
-            const canDecide = !!opts.canDecide;
-            const approveCode = String(opts.approveCode || '');
-            const rejectCode = String(opts.rejectCode || '');
-            const approveLabel = String(opts.approveLabel || 'Одобрить');
-            const rejectLabel = String(opts.rejectLabel || 'Отклонить');
+        //         gateDecisionCard: function (opts) {
+        //             const gate = String(opts.gate || '');
+        //             const label = String(opts.label || '');
+        //             const status = opts.status || null;
+        //             const comment = String(opts.comment || '').trim();
+        //             const canDecide = !!opts.canDecide;
+        //             const approveCode = String(opts.approveCode || '');
+        //             const rejectCode = String(opts.rejectCode || '');
+        //             const approveLabel = String(opts.approveLabel || 'Одобрить');
+        //             const rejectLabel = String(opts.rejectLabel || 'Отклонить');
 
-            let html = '<div class="tender-application-decision js-tender-application-decision-card" data-gate="'
-                + this.escapeHtml(gate) + '">';
-            html += this.gateBadge(label, status);
-            if (comment) {
-                html += '<p class="tender-application-decision__comment">' + this.escapeHtml(comment) + '</p>';
-            }
-            if (canDecide) {
-                html += '<div class="tender-application-decision__actions">'
-                    + '<button type="button" class="button primary small js-tender-application-decision-approve" data-gate="'
-                    + this.escapeHtml(gate) + '" data-code="' + this.escapeHtml(approveCode) + '">'
-                    + this.escapeHtml(approveLabel) + '</button>'
-                    + '<button type="button" class="button secondary small js-tender-application-decision-reject-open">'
-                    + this.escapeHtml(rejectLabel) + '</button>'
-                    + '</div>'
-                    + '<div class="tender-application-decision__reject js-tender-application-decision-reject-form" hidden>'
-                    + '<label class="tender-application-decision__reject-label">Причина отклонения'
-                    + '<textarea class="input tender-application-decision__reject-comment js-tender-application-decision-reject-comment" rows="3"'
-                    + ' placeholder="Обязательно при отклонении"></textarea></label>'
-                    + '<div class="tender-application-decision__reject-actions">'
-                    + '<button type="button" class="button primary small js-tender-application-decision-reject-confirm" data-code="'
-                    + this.escapeHtml(rejectCode) + '">Подтвердить</button>'
-                    + '<button type="button" class="button secondary small js-tender-application-decision-reject-cancel">Отмена</button>'
-                    + '</div></div>';
-            }
-            html += '<p class="tender-application-decision__error js-tender-application-decision-error" hidden></p>';
-            html += '</div>';
-            return html;
-        },
+        //             let html = '<div class="tender-application-decision js-tender-application-decision-card" data-gate="'
+        //                 + this.escapeHtml(gate) + '">';
+        //             html += this.gateBadge(label, status);
+        //             if (comment) {
+        //                 html += '<p class="tender-application-decision__comment">' + this.escapeHtml(comment) + '</p>';
+        //             }
+        //             if (canDecide) {
+        //                 html += '<div class="tender-application-decision__actions">'
+        //                     + '<button type="button" class="button primary small js-tender-application-decision-approve" data-gate="'
+        //                     + this.escapeHtml(gate) + '" data-code="' + this.escapeHtml(approveCode) + '">'
+        //                     + this.escapeHtml(approveLabel) + '</button>'
+        //                     + '<button type="button" class="button secondary small js-tender-application-decision-reject-open">'
+        //                     + this.escapeHtml(rejectLabel) + '</button>'
+        //                     + '</div>'
+        //                     + '<div class="tender-application-decision__reject js-tender-application-decision-reject-form" hidden>'
+        //                     + '<label class="tender-application-decision__reject-label">Причина отклонения'
+        //                     + '<textarea class="input tender-application-decision__reject-comment js-tender-application-decision-reject-comment" rows="3"'
+        //                     + ' placeholder="Обязательно при отклонении"></textarea></label>'
+        //                     + '<div class="tender-application-decision__reject-actions">'
+        //                     + '<button type="button" class="button primary small js-tender-application-decision-reject-confirm" data-code="'
+        //                     + this.escapeHtml(rejectCode) + '">Подтвердить</button>'
+        //                     + '<button type="button" class="button secondary small js-tender-application-decision-reject-cancel">Отмена</button>'
+        //                     + '</div></div>';
+        //             }
+        //             html += '<p class="tender-application-decision__error js-tender-application-decision-error" hidden></p>';
+        //             html += '</div>';
+        //             return html;
+        //         },
 
         escapeHtml: function (value) {
             return String(value == null ? '' : value)
@@ -6879,378 +6901,117 @@
         },
 
         openApplication: function (applicationId) {
-            const self = this;
-            const $root = $(this.root);
-            if (this.tenderId <= 0 || applicationId <= 0) {
+            if (this.tenderId <= 0 || applicationId <= 0) return;
+            if (Number(this.root.getAttribute('data-application-id')) !== applicationId) {
+                window.location.href = '/cabinet/buyer/tender/' + this.tenderId + '/?application=' + applicationId + '#participants';
                 return;
             }
-
+            const root = this.root;
+            const $root = $(root);
             this.currentApplicationId = applicationId;
-            if (this.activeTab !== 'participants') {
-                this.showTab('participants');
-            }
+            if (this.activeTab !== 'participants') this.showTab('participants');
             this.showDetailView();
+            const $applicationTabs = $(this.root).find('.js-tender-application-tabs');
+            if (!$applicationTabs.data('tabs-ready')) {
+                $applicationTabs.data('application-tabs', new TabsManager({
+                    container: $applicationTabs,
+                    classes: {content: '.js-tender-application-panel'},
+                    contentScope: '.js-tender-application-panels',
+                    defaultTab: 'lots',
+                    hashSync: false
+                }));
+                $applicationTabs.data('tabs-ready', true);
+            }
             this.replaceQuery({ application: applicationId });
+            if (window.location.hash !== '#participants') window.location.hash = 'participants';
+            $applicationTabs.data('application-tabs').showTab('lots');
 
-            const $body = $root.find('.js-tender-application-body');
-            $body.prop('hidden', true);
-            $root.find('.js-tender-application-panel-body').empty();
-            $root.find('.js-tender-application-sidebar').empty();
-            $root.find('.js-tender-application-error').prop('hidden', true).text('');
-            $root.find('.js-tender-application-loading').prop('hidden', false);
+            const $loading = $root.find('.js-tender-application-loading').prop('hidden', false);
+            const $error = $root.find('.js-tender-application-error').prop('hidden', true).text('');
+            $applicationTabs.prop('hidden', true);
+            $root.find('.js-tender-application-sidebar').prop('hidden', true);
 
+            const request = {};
+            this.applicationRequest = request;
+            const isCurrent = () => this.root === root && root.isConnected
+                && this.currentApplicationId === applicationId && this.applicationRequest === request;
+            const showError = (reply) => {
+                if (!isCurrent()) return;
+                $loading.prop('hidden', true);
+                $error.text((reply && reply.message) || 'Не удалось открыть заявку').prop('hidden', false);
+            };
             $.fRequest({
                 url: '/api/buyer/tender/' + this.tenderId + '/applications/' + applicationId + '/',
                 method: 'GET',
                 showMessages: false,
-                onSuccess: function (reply) {
-                    $root.find('.js-tender-application-loading').prop('hidden', true);
-                    self.pricesVisible = parseInt(reply.prices_visible, 10) || 0;
-                    self.renderApplicationDetail(reply.application || null);
+                onSuccess: (reply) => {
+                    if (!isCurrent()) return;
+                    const app = reply && reply.application;
+                    if (!app || Number(app.id) !== applicationId) {
+                        showError({message: 'Заявка не найдена'});
+                        return;
+                    }
+                    $loading.prop('hidden', true);
+                    this.renderApplicationDetail(app, reply);
+                    $applicationTabs.prop('hidden', false);
                 },
-                onError: function (reply) {
-                    $root.find('.js-tender-application-loading').prop('hidden', true);
-                    $root.find('.js-tender-application-error')
-                        .text((reply && reply.message) || 'Не удалось открыть заявку')
-                        .prop('hidden', false);
-                }
-            }).catch(function () {
-                $root.find('.js-tender-application-loading').prop('hidden', true);
-                $root.find('.js-tender-application-error')
-                    .text('Не удалось открыть заявку')
-                    .prop('hidden', false);
-            });
+                onError: showError
+            }).catch(() => showError());
         },
 
-        renderApplicationDetail: function (app) {
+        renderApplicationDetail: function (app, reply) {
             const $root = $(this.root);
-            const $body = $root.find('.js-tender-application-body');
-            const $sidebar = $root.find('.js-tender-application-sidebar');
-            if (!app) {
-                $body.prop('hidden', true);
-                $root.find('.js-tender-application-panel-body').empty();
-                $sidebar.empty();
-                $root.find('.js-tender-application-error')
-                    .text('Заявка не найдена')
-                    .prop('hidden', false);
-                return;
-            }
-
-            this.currentApplicationId = parseInt(app.id, 10) || this.currentApplicationId;
-
             const supplier = app.supplier || {};
-            const title = supplier.fullname || supplier.name || ('Поставщик #' + (app.supplier_company_id || '—'));
-            const pricesVisible = !!this.pricesVisible;
-            const self = this;
-            const actions = app.gate_actions || {};
-            const el = this.root;
-            const approvalCode = String((app.approval_status && app.approval_status.code) || '');
-            const qualificationCode = String((app.qualification_status && app.qualification_status.code) || '');
-            const criteria = Array.isArray(app.criteria) ? app.criteria : [];
-
-            let gatesHtml = '<div class="tender-application__decisions">';
-            if (criteria.length) {
-                gatesHtml += '<div class="tender-application-decision">'
-                    + this.gateBadge(
-                        'Неценовые критерии',
-                        { code: app.nonprice_done ? 'approved' : 'pending', name: app.nonprice_done ? 'Готово' : 'Не закрыты' }
-                    )
-                    + '</div>';
-            }
-            if (approvalCode && approvalCode !== 'not_required') {
-                gatesHtml += this.gateDecisionCard({
-                    gate: 'approval',
-                    label: 'Одобрение',
-                    status: app.approval_status,
-                    comment: app.approval_comment,
-                    canDecide: !!(actions.approval && parseInt(actions.approval.can_decide, 10)),
-                    approveCode: 'approved',
-                    rejectCode: 'rejected',
-                    approveLabel: 'Одобрить',
-                    rejectLabel: 'Отклонить'
-                });
-            }
-            if (qualificationCode && qualificationCode !== 'not_required') {
-                gatesHtml += this.gateDecisionCard({
-                    gate: 'qualification',
-                    label: 'Квалификация',
-                    status: app.qualification_status,
-                    comment: app.qualification_comment,
-                    canDecide: !!(actions.qualification && parseInt(actions.qualification.can_decide, 10)),
-                    approveCode: 'passed',
-                    rejectCode: 'failed',
-                    approveLabel: 'Квалификация пройдена',
-                    rejectLabel: 'Отклонить'
-                });
-            }
-            gatesHtml += this.gateDecisionCard({
-                gate: 'admission',
-                label: 'Заявка',
-                status: app.admission_status,
-                comment: app.admission_comment,
-                canDecide: !!(actions.admission && parseInt(actions.admission.can_decide, 10)),
-                approveCode: 'admitted',
-                rejectCode: 'rejected',
-                approveLabel: 'Принять заявку',
-                rejectLabel: 'Отклонить'
-            });
-            gatesHtml += '</div>';
-
             const panels = {
-                notice: this.renderApplicationNoticePanel(el),
-                lots: this.renderApplicationLotsPanel(app, pricesVisible),
-                documents: this.renderApplicationDocsPanel(app),
-                nonPrice: this.renderApplicationCriteriaPanel(app)
+                nonPrice: this.renderApplicationCriteriaPanel(app, reply.notice_criteria || [])
             };
-            Object.keys(panels).forEach(function (id) {
-                $root.find('.js-tender-application-panel-body[data-panel="' + id + '"]').html(panels[id]);
+            Object.keys(panels).forEach((id) => {
+                $root.find('.js-tender-application-panel[data-tab="' + id + '"]').html(panels[id]);
             });
-
-            const active = panels[self.detailSubtab] ? self.detailSubtab : 'lots';
-            this.detailSubtab = active;
-            if (this.applicationTabs) {
-                this.applicationTabs.showTab(active);
-            }
-
-            const statusCode = (app.status && app.status.code) ? app.status.code : '';
-            const offerTotal = this.computeApplicationOfferTotal(app, pricesVisible);
-            const sumLabel = pricesVisible && offerTotal != null
-                ? this.formatMoney(offerTotal, 'RUB') + ' с НДС'
-                : (pricesVisible ? '—' : 'Скрыто до вскрытия');
-
-            let sidebarHtml = '<div class="tender-application-participant__head">'
-                + '<div class="tender-application-participant__identity">'
-                + '<span class="tender-application-participant__avatar" aria-hidden="true">'
-                + '<svg width="20" height="20" viewBox="0 0 24 24" fill="none">'
-                + '<path d="M3 21V7.5L12 3l9 4.5V21H3z" stroke="currentColor" stroke-width="1.5"/>'
-                + '<path d="M9 21v-6h6v6" stroke="currentColor" stroke-width="1.5"/>'
-                + '</svg></span>'
-                + '<div class="tender-application-participant__identity-main">'
-                + '<p class="tender-application-participant__supplier js-tender-application-supplier"></p>'
-                + '<span class="tender-participant-card__status'
-                + (statusCode ? ' is-' + this.escapeHtml(statusCode) : '') + '">'
-                + this.escapeHtml(this.participationStatusLabel(app.status)) + '</span>'
-                + '</div></div>';
-            if (app.submitted_at) {
-                sidebarHtml += '<p class="tender-application-participant__meta">Подано: '
-                    + this.escapeHtml(this.formatDateTime(app.submitted_at)) + '</p>';
-            }
-            sidebarHtml += '<p class="tender-application-participant__meta">Сумма: '
-                + '<span class="tender-application-participant__sum">'
-                + this.escapeHtml(sumLabel) + '</span></p>';
-            sidebarHtml += '</div>';
-            sidebarHtml += '<div class="tender-application-participant__block">'
-                + '<p class="tender-application-participant__title">Решения организатора</p>'
-                + gatesHtml
-                + '</div>';
-
-            $sidebar.html(sidebarHtml);
-            $sidebar.find('.js-tender-application-supplier').text(title);
-            $body.prop('hidden', false);
-        },
-
-        noticeAttr: function (el, name) {
-            if (!el || !el.getAttribute) {
-                return '';
-            }
-            return String(el.getAttribute(name) || '').trim();
-        },
-
-        renderApplicationNoticePanel: function (el) {
-            const self = this;
-            const title = this.noticeAttr(el, 'data-notice-title') || '—';
-            const number = this.noticeAttr(el, 'data-notice-number') || '—';
-            const method = this.noticeAttr(el, 'data-notice-method') || '—';
-            const status = this.noticeAttr(el, 'data-notice-status') || '—';
-            const access = this.noticeAttr(el, 'data-notice-access') || '—';
-            const deadline = this.noticeAttr(el, 'data-notice-deadline') || '—';
-            let description = this.noticeAttr(el, 'data-notice-description');
-            if (!description && title && title !== '—') {
-                description = 'Закупка по процедуре «' + title + '». Условия поставки и оплаты — согласно извещению.';
-            }
-            if (!description) description = '—';
-            const item = function (label, value, copyable) {
-                let html = '<div class="detail-field"><p class="detail-field__label">' + self.escapeHtml(label) + '</p>';
-                const content = '<span>' + self.escapeHtml(value) + '</span>';
-                if (copyable && value && value !== '—') {
-                    html += '<div class="detail-field__value detail-copy-value">' + content
-                        + '<button type="button" class="button ghost icon-only detail-copy js-detail-copy" data-copy="' + self.escapeHtml(value)
-                        + '" aria-label="Скопировать ' + self.escapeHtml(label) + '"><svg width="14" height="14" aria-hidden="true"><use href="#icon-position-copy"></use></svg></button></div>';
-                } else {
-                    html += '<p class="detail-field__value">' + self.escapeHtml(value) + '</p>';
-                }
-                return html + '</div>';
+            $root.find('.js-application-company-name').text(supplier.fullname || supplier.name || '—');
+            $root.find('.js-application-company-inn').text(supplier.inn || '—');
+            $root.find('.js-application-company-phone').text(supplier.phone || '—');
+            $root.find('.js-application-company-address').text(supplier.address || '—');
+            const $sidebar = $root.find('.js-tender-application-sidebar');
+            const admission = app.admission_status || {};
+            const qualification = app.qualification_status || {};
+            const approval = app.approval_status || {};
+            const updateStatus = function (selector, status) {
+                status = status || {};
+                const tones = {pending: 'warning', approved: 'success', passed: 'success', admitted: 'success',
+                    rejected: 'error', failed: 'error', withdrawn: 'error'};
+                const tone = tones[status.code] || status.tone || 'neutral';
+                const $badge = $sidebar.find(selector);
+                $badge.removeClass('neutral disabled success brand info warning error').addClass(tone);
+                $badge.find('.badge__text').text(status.name || '—');
             };
-            const blocks = [
-                {
-                    title: 'Сведения о процедуре',
-                    rows: [
-                        item('Наименование', title, false),
-                        item('Номер извещения', number, true),
-                        item('Способ закупки', method, false),
-                        item('Этап', status, false),
-                        item('Тип доступа', access, false)
-                    ]
-                },
-                {
-                    title: 'Условия',
-                    rows: [
-                        item('Срок подачи предложений', deadline, false),
-                        item('Описание', description, false)
-                    ]
-                }
-            ];
-
-            let html = '<div class="tender-notice tender-application__notice">';
-            blocks.forEach(function (block) {
-                html += '<section class="detail-section"><h4 class="detail-section__title">' + self.escapeHtml(block.title)
-                    + '</h4><div class="detail-fields">' + block.rows.join('') + '</div></section>';
-            });
-            return html + '</div>';
+            const canDecide = app.status && app.status.code === 'submitted' && admission.code === 'pending';
+            $sidebar.find('.js-application-admit, .js-application-reject').prop('disabled', !canDecide);
+            $sidebar.find('.js-application-qualification-row').prop('hidden', !qualification.code || qualification.code === 'not_required');
+            updateStatus('.js-application-qualification-status', qualification);
+            $sidebar.find('.js-application-approval-row').prop('hidden', !approval.code || approval.code === 'not_required');
+            updateStatus('.js-application-approval-status', approval);
+            updateStatus('.js-application-current-status',
+                app.status && app.status.code === 'submitted' ? admission : app.status);
+            $sidebar.prop('hidden', false);
         },
 
-        computeApplicationOfferTotal: function (app, pricesVisible) {
-            if (!pricesVisible) {
-                return null;
-            }
-            const items = Array.isArray(app && app.items) ? app.items : [];
-            let total = 0;
-            let hasAny = false;
-            items.forEach(function (item) {
-                if (!item || item.price_per_unit == null || item.price_per_unit === '') {
-                    return;
-                }
-                const price = Number(item.price_per_unit);
-                const qty = item.qty != null && item.qty !== '' ? Number(item.qty) : 1;
-                if (!isFinite(price)) {
-                    return;
-                }
-                hasAny = true;
-                total += price * (isFinite(qty) ? qty : 1);
-            });
-            return hasAny ? total : null;
-        },
-
-        formatPlainMoney: function (value) {
-            const amount = Number(value);
-            if (!isFinite(amount)) {
-                return '—';
-            }
-            return amount.toLocaleString('ru-RU', {
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 2
-            });
-        },
-
-        renderApplicationLotsPanel: function (app, pricesVisible) {
+        renderApplicationCriteriaPanel: function (app, criteria) {
             const self = this;
-            const items = Array.isArray(app.items) ? app.items : [];
-            if (!items.length) {
-                return '<p class="tender-application__empty">Позиции по лотам не добавлены.</p>';
-            }
-
-            const offerTotal = this.computeApplicationOfferTotal(app, pricesVisible);
-            const offerTotalLabel = pricesVisible && offerTotal != null
-                ? this.formatPlainMoney(offerTotal)
-                : '—';
-
-            let html = '<div class="tender-application__positions">';
-            html += '<div class="table-scroll tender-application-positions" tabindex="0" role="region" aria-label="Позиции предложения">'
-                + '<table class="base-table" aria-label="Позиции предложения"><colgroup>'
-                + '<col class="tender-positions__number"><col class="tender-positions__name"><col class="tender-positions__quantity"><col class="tender-positions__unit">'
-                + '<col class="tender-positions__vat"><col class="tender-positions__price"><col class="tender-positions__price"><col></colgroup>'
-                + '<thead><tr>'
-                + '<th scope="col">Номер</th><th scope="col">Наименование</th><th scope="col">Количество</th><th scope="col">Ед.</th>'
-                + '<th scope="col">НДС</th><th scope="col">НМЦ позиции</th><th scope="col">Цена участника, ₽</th><th scope="col">Место поставки</th>'
-                + '</tr></thead><tbody>';
-
-            items.forEach(function (item, idx) {
-                let offerCell = '—';
-                if (pricesVisible && item.price_per_unit != null && item.price_per_unit !== '') {
-                    offerCell = self.formatPlainMoney(item.price_per_unit);
-                } else if (!pricesVisible) {
-                    offerCell = '—';
-                }
-                const nmc = item.max_price_no_vat != null && item.max_price_no_vat !== ''
-                    ? self.formatPlainMoney(item.max_price_no_vat)
-                    : '—';
-                html += '<tr>'
-                    + '<td>' + (idx + 1) + '</td>'
-                    + '<td title="' + self.escapeHtml(item.name || '') + '">'
-                    + self.escapeHtml(item.name || '—') + '</td>'
-                    + '<td>' + self.escapeHtml(item.qty != null && item.qty !== '' ? item.qty : '—') + '</td>'
-                    + '<td>' + self.escapeHtml(item.unit || '—') + '</td>'
-                    + '<td>' + self.escapeHtml(item.vat_rate || '—') + '</td>'
-                    + '<td>' + self.escapeHtml(nmc) + '</td>'
-                    + '<td>' + self.escapeHtml(offerCell) + '</td>'
-                    + '<td title="' + self.escapeHtml(item.delivery_place || '') + '">'
-                    + self.escapeHtml(item.delivery_place || '—') + '</td>'
-                    + '</tr>';
-            });
-
-            html += '</tbody>'
-                + '<tfoot><tr><td colspan="8">'
-                + 'Итого по предложению: ' + self.escapeHtml(offerTotalLabel) + ' ₽'
-                + '</td></tr></tfoot></table></div>';
-
-            html += '<div class="tender-application-summary">'
-                + '<p class="tender-application-summary__title">Итого по заявке</p>'
-                + '<div class="tender-application-summary__row">'
-                + '<span>Сумма без НДС</span><span>'
-                + self.escapeHtml(offerTotalLabel) + ' ₽</span></div>'
-                + '<div class="tender-application-summary__row">'
-                + '<span>НДС</span><span>—</span></div>'
-                + '<div class="tender-application-summary__divider" aria-hidden="true"></div>'
-                + '<div class="tender-application-summary__row is-total">'
-                + '<span>Итого</span><span>'
-                + self.escapeHtml(offerTotalLabel) + ' ₽</span></div>'
-                + '</div></div>';
-
-            return html;
-        },
-
-        renderApplicationDocsPanel: function (app) {
-            const self = this;
-            const docs = Array.isArray(app.documents) ? app.documents : [];
-            if (!docs.length) {
-                return '<p class="tender-application__empty">Документы не приложены.</p>';
-            }
-
-            let html = '<div class="table-scroll tender-application-documents" tabindex="0" role="region" aria-label="Документы предложения">'
-                + '<table class="base-table" aria-label="Документы предложения">'
-                + '<thead><tr>'
-                + '<th scope="col">№</th><th scope="col">Наименование</th><th scope="col">Тип</th><th scope="col">Дата загрузки</th><th scope="col">Статус</th>'
-                + '</tr></thead><tbody>';
-
-            docs.forEach(function (doc, idx) {
-                const hasFile = (parseInt(doc.file_link_id, 10) || 0) > 0;
-                html += '<tr>'
-                    + '<td>' + (idx + 1) + '</td>'
-                    + '<td>' + self.escapeHtml(doc.name || 'Документ') + '</td>'
-                    + '<td>—</td>'
-                    + '<td>—</td>'
-                    + '<td><span class="badge badge--shared badge--small neutral">'
-                    + (hasFile ? 'Загружен' : 'Нет файла') + '</span></td>'
-                    + '</tr>';
-            });
-            html += '</tbody></table></div>';
-            return html;
-        },
-
-        renderApplicationCriteriaPanel: function (app) {
-            const self = this;
-            const criteria = Array.isArray(app.criteria) ? app.criteria : [];
+            const answers = new Map((app.criteria || []).map((answer) => [Number(answer.criterion_id), answer]));
             if (!criteria.length) {
                 return '<p class="tender-application__empty">Нет данных.</p>';
             }
 
             let html = '<div class="tender-application__criteria">';
-            criteria.forEach(function (row, idx) {
+            criteria.forEach(function (criterion, idx) {
+                const answerRow = answers.get(Number(criterion.id));
+                const row = {...criterion, ...answerRow, name: criterion.name || criterion.title, criterion_id: criterion.id};
                 const type = row.type === 'non_price' ? 'text' : (row.type || 'text');
                 let answer = '—';
-                if (type === 'confirmation') answer = row.confirmed ? 'Подтверждено' : 'Не подтверждено';
+                if (type === 'confirmation') answer = Number(row.confirmed) ? 'Подтверждено' : 'Не подтверждено';
                 else if (type === 'file') answer = row.file_name || 'Файл не загружен';
-                else if (row.value) answer = row.value;
+                else if (row.value != null && row.value !== '') answer = row.value;
                 html += '<div class="detail-field">'
                     + '<p class="detail-field__label">'
                     + (idx + 1) + '. ' + self.escapeHtml(row.name || ('Критерий #' + (row.criterion_id || '')))
@@ -7261,36 +7022,154 @@
                 if (type === 'file' && row.file_link_id && app.id) {
                     html += '<a href="/api/buyer/tender/' + encodeURIComponent(this.tenderId)
                         + '/applications/' + encodeURIComponent(app.id)
-                        + '/criteria/' + encodeURIComponent(row.criterion_id) + '/file/">Скачать файл</a>';
+                        + '/criteria/' + encodeURIComponent(row.criterion_id) + '/file/" hx-boost="false">Скачать файл</a>';
                 }
                 html += '</div>';
             }, this);
             html += '</div>';
             return html;
         }
+
     });
 
     $.Cabinet.registerPage('prequal', {
+        $root: null,
+        tabs: null,
+
         init: function (root) {
             const $root = $(root);
             if ($root.data('prequal-tabs-ready')) return;
             $root.data('prequal-tabs-ready', true);
-            $root.on('input', '.js-prequal-participants-search', function () {
-                const query = String($(this).val() || '').trim().toLowerCase();
-                let visible = 0;
-                $root.find('.js-prequal-participant').each(function () {
-                    const match = String($(this).attr('data-search') || '').toLowerCase().includes(query);
-                    $(this).prop('hidden', !match);
-                    if (match) visible++;
-                });
-                $root.find('.js-prequal-search-empty').prop('hidden', visible > 0);
-            });
-            new TabsManager({
-                container: $root.find('.js-prequal-tabs'),
+
+            this.$root = $root;
+            if (window.location.hash === '#participants') {
+                const url = new URL(window.location.href);
+                url.hash = 'results';
+                window.history.replaceState(window.history.state, '', url.toString());
+            }
+            this.tabs = new TabsManager({
+                container: this.$root.find('.js-prequal-tabs'),
+                classes: {btn: '.tender-page__tabs .tab-btn'},
                 contentScope: '.tabs-content',
                 defaultTab: 'overview',
                 hashSync: true
             });
+            this.bindEvents();
+            this.openFromQuery();
+        },
+
+        bindEvents: function () {
+            const self = this;
+            this.$root.on('input', '.js-prequal-participants-search', function () {
+                self.filterParticipants($(this).val());
+            });
+            this.$root.on('click', '.js-prequal-complete', function () {
+                self.completePrequal($(this).attr('data-url'));
+            });
+            this.$root.on('click', '.js-prequal-approve', function () {
+                self.approveApplication($(this).parent().attr('data-decision-url'));
+            });
+            this.$root.on('click', '.js-prequal-reject', function () {
+                const $actions = $(this).parent();
+                self.rejectApplication($actions.attr('data-decision-url'), $actions.next('.js-prequal-reject-form').html());
+            });
+        },
+
+        completePrequal: function (url) {
+            $.DialogManager.confirm({
+                type: 'success',
+                title: 'Завершить предквалификацию?',
+                message: 'После завершения изменить решения по заявкам будет нельзя.',
+                confirmText: 'Завершить',
+                width: 560,
+                ajaxSubmitUrl: url,
+                onConfirm: function (reply) {
+                    if (reply && !reply.error) $.Cabinet.htmxReload();
+                }
+            });
+        },
+
+        approveApplication: function (url) {
+            $.DialogManager.confirm({
+                type: 'success',
+                title: 'Согласовать заявку?',
+                message: 'Это решение применяется ко всем предметам заявки. Изменить его нельзя.',
+                confirmText: 'Согласовать',
+                width: 560,
+                ajaxSubmitUrl: url,
+                ajaxSubmitData: {decision: 'passed'},
+                onConfirm: function (reply) {
+                    if (reply && !reply.error) $.Cabinet.htmxReload();
+                }
+            });
+        },
+
+        rejectApplication: function (url, content) {
+            const dialog = new $.DialogManager({
+                title: 'Отклонить заявку?',
+                width: 560,
+                content: content,
+                onOpen: function ($container) {
+                    const $form = $container.find('form');
+                    $form.on('submit', function (event) {
+                        event.preventDefault();
+                        $.fRequest({
+                            url: url,
+                            data: {decision: 'failed', comment: $form.find('[name="comment"]').val()},
+                            button: $form.find('[type="submit"]'),
+                            onSuccess: function () {
+                                dialog.close();
+                                $.Cabinet.htmxReload();
+                            }
+                        });
+                    });
+                }
+            });
+        },
+
+        filterParticipants: function (value) {
+            const query = String(value || '').trim().toLowerCase();
+            let visible = 0;
+            this.$root.find('.js-prequal-participant').each(function () {
+                const match = String($(this).attr('data-search') || '').toLowerCase().includes(query);
+                $(this).prop('hidden', !match);
+                if (match) visible++;
+            });
+            this.$root.find('.js-prequal-search-empty').prop('hidden', visible > 0);
+        },
+
+        openApplication: function (id) {
+            const $detail = this.$root.find('.js-prequal-application-detail').filter(function () {
+                return String($(this).attr('data-id')) === String(id);
+            });
+            if (!$detail.length) return false;
+
+            this.$root.find('.js-prequal-participants-list-view').prop('hidden', true);
+            this.$root.find('.js-prequal-application-detail').prop('hidden', true);
+            $detail.prop('hidden', false);
+            const $applicationTabs = $detail.find('.js-prequal-application-tabs');
+            if (!$applicationTabs.data('tabs-ready')) {
+                new TabsManager({
+                    container: $applicationTabs,
+                    classes: {content: '.js-prequal-application-panel'},
+                    contentScope: '.js-prequal-application-panels',
+                    defaultTab: 'company',
+                    hashSync: false
+                });
+                $applicationTabs.data('tabs-ready', true);
+            }
+            this.$root.find('.js-prequal-participants-detail-view').prop('hidden', false);
+            const url = new URL(window.location.href);
+            url.searchParams.set('application', id);
+            window.history.replaceState(window.history.state, '', url.toString());
+            return true;
+        },
+
+        openFromQuery: function () {
+            const applicationId = new URL(window.location.href).searchParams.get('application');
+            if (applicationId && this.openApplication(applicationId)) {
+                this.tabs.showTab('results');
+            }
         }
     });
 

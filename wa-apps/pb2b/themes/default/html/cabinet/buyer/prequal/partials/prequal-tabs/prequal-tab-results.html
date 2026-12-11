@@ -1,0 +1,35 @@
+<!-- TODO перенести в prequal-tab-participants.html только без самтри этого говна -->
+{assign var=qualified_count value=0}
+{assign var=failed_count value=0}
+{assign var=review_count value=0}
+{foreach $applications as $application}
+    {assign var=result value='review'}
+    {assign var=decisions value=$result_decisions[$application.id]|default:[]}
+    {assign var=status_id value=$application.status|intval}
+    {if $application_statuses[$status_id].code|default:'' == 'decided' && count($decisions) == 1}
+        {foreach $decisions as $decision_id => $present}
+            {assign var=decision_code value=$decision_types[$decision_id].code|default:''}
+            {if $decision_code == 'passed' || $decision_code == 'failed'}
+                {assign var=result value=$decision_code}
+            {/if}
+        {/foreach}
+    {/if}
+    {if $result == 'passed'}{assign var=qualified_count value=$qualified_count+1}
+    {elseif $result == 'failed'}{assign var=failed_count value=$failed_count+1}
+    {else}{assign var=review_count value=$review_count+1}{/if}
+{/foreach}
+    <section class="buyer-tender-results__summary">
+        <div class="buyer-tender-results__summary-main">
+            <h3 class="buyer-tender-results__title">Итоги предварительной квалификации</h3>
+            <div class="buyer-tender-results__stats">
+                <div class="buyer-tender-results__stat"><span class="buyer-tender-results__stat-label">Квалифицированы</span><span class="buyer-tender-results__stat-value">{$qualified_count}</span></div>
+                <div class="buyer-tender-results__stat"><span class="buyer-tender-results__stat-label">Не прошли</span><span class="buyer-tender-results__stat-value">{$failed_count}</span></div>
+                <div class="buyer-tender-results__stat"><span class="buyer-tender-results__stat-label">На проверке</span><span class="buyer-tender-results__stat-value">{$review_count}</span></div>
+            </div>
+        </div>
+        {if $prequal_status.code|default:'' == 'review'}
+            <div class="buyer-tender-results__summary-actions">
+                <button type="button" class="button primary js-prequal-complete" data-url="/api/buyer/prequal/{$prequal.id|intval}/complete/">Завершить предквалификацию</button>
+            </div>
+        {/if}
+    </section>

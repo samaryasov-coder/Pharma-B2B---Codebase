@@ -17,6 +17,6 @@ class pb2bFrontendCabinetTenderApplicationAction extends pb2bFrontendCabinetActi
         $this->view->assign(
             (new pb2bTenderSupplierApplicationPageService())->getSupplierPageData($tender_id, $company)
         );
-        $this->setThemeTemplate('html/cabinet/supplier/tender-application.html');
+        $this->setThemeTemplate('html/cabinet/supplier/tender/tender-application.html');
     }
 }

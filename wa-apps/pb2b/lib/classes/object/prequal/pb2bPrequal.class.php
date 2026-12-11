@@ -42,6 +42,18 @@ class pb2bPrequal extends pb2bWaproObject
             && ($this->data['accept_end_datetime'] ?? '') > $now;
     }
 
+    public function canReviewApplications(): bool
+    {
+        $status = pb2bPrequalStatus::tryFromId((int) ($this->data['status'] ?? 0));
+        if ($status === pb2bPrequalStatus::REVIEW) return true;
+
+        $end = $this->data['accept_end_datetime'] ?? '';
+        $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow')))->format('Y-m-d H:i:s');
+
+        return in_array($status, array(pb2bPrequalStatus::PUBLISHED, pb2bPrequalStatus::ACCEPTING_APPLICATIONS), true)
+            && $end && $end <= $now;
+    }
+
     public function getItems(): array
     {
         return (new pb2bPrequalItemCollection())->getByPrequalId((int) $this->id);

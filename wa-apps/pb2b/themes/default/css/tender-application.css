@@ -20,6 +20,19 @@
     flex: 1 1 auto;
 }
 
+.js-prequal-application-detail .tender-application__main {
+    padding-right: 24px;
+}
+
+.js-prequal-application-panels,
+.js-tender-application-panels {
+    padding-top: 24px;
+}
+
+.js-prequal-application-panels .detail-section__title {
+    font: var(--text-font-h4);
+}
+
 .tender-application__aside {
     flex: 0 0 var(--tender-aside-width, 382px);
 }
@@ -220,6 +233,10 @@
     .tender-application__layout {
         flex-direction: column;
         gap: 24px;
+    }
+
+    .js-prequal-application-detail .tender-application__main {
+        padding-right: 0;
     }
 
     .tender-application__aside {

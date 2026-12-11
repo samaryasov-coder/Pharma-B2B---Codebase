@@ -1,0 +1,140 @@
+{assign var=tender_data value=$tender.data}
+{* Карточка извещения для поставщика. Участие — только /participation/. *}
+{assign var=published value=$tender_data.published_at|default:''}
+{assign var=app_status_code value=$application.data.status|default:''}
+{assign var=is_canceled value=in_array($participation.tender_status_code, ['cancelled', 'unsuccessful'])}
+{assign var=can_show_participation_actions value=(!$is_canceled && $app_status_code != 'withdrawn')}
+{assign var=can_open_participation value=($can_show_participation_actions && !$participation.closed)}
+{assign var=tender_header_title value=$tender_type.name|default:'Запрос цен'}
+{if $tender_data.number}
+    {assign var=tender_header_title value=$tender_header_title|cat:' №'|cat:$tender_data.number}
+{/if}
+<div
+    class="cabinet-container js-cabinet-page"
+    data-page="tender"
+    data-role="supplier"
+    data-id="{$tender.id|escape}"
+    data-app-status="{$app_status_code|escape}"
+    data-participation-url="{$participation.url|escape}"
+>
+    <div class="tender-page">
+        <!-- верхний блок -->
+        <div class="tender-page__header">
+            <!-- заголовок -->
+            {capture assign="tender_header_actions"}
+                {if $application}
+                    <a class="button outline" href="/cabinet/supplier/tender/{$tender.id|escape}/application/">Моя заявка</a>
+                {/if}
+                <button type="button" class="button outline js-supplier-tender-fav" aria-pressed="false">
+                    <svg aria-hidden="true"><use href="#icon-star"></use></svg>
+                    <span>Добавить в избранное</span>
+                </button>
+            {/capture}
+            {include file="html/cabinet/partials/page-header.html"
+                page_header_title=$tender_header_title
+                page_header_actions=$tender_header_actions
+                page_header_back_url=""}
+
+            <!-- верхний блок -->
+            <section class="supplier-tender-info" aria-label="Сводка извещения">
+                <div class="supplier-tender-info__main">
+                    <div class="supplier-tender-info__meta">
+                        <span class="supplier-tender-info__date">
+                            <span>Дата публикации: {if $published}{$published|date_format:"%d.%m.%Y"}{else}—{/if}</span>
+                            <span>Категория: {$summary.category|default:'—'|escape}</span>
+                        </span>
+                        {include file="html/cabinet/partials/badge.html" badge_text=$tender_status.name|default:'—' badge_tone=$tender_status.tone|default:'info'}
+                    </div>
+
+                    <div class="supplier-tender-info__heading">
+                        <h2 class="supplier-tender-info__title">{$tender_data.title|default:'Без названия'|escape}</h2>
+                        {if $participation.requires_prequalification || $tender_data.approval_required}
+                            {capture assign="tender_requirement_icon"}<svg><use href="#icon-info"></use></svg>{/capture}
+                            <div class="supplier-tender-card__tags">
+                                {if $participation.requires_prequalification}
+                                    {include file="html/cabinet/partials/badge.html" badge_text="Требуется предварительная квалификация" badge_variant="tag" badge_outline=true badge_leading=$tender_requirement_icon}
+                                {/if}
+                                {if $tender_data.approval_required}
+                                    {include file="html/cabinet/partials/badge.html" badge_text="Требуется одобрение поставщика" badge_variant="tag" badge_outline=true badge_leading=$tender_requirement_icon}
+                                {/if}
+                            </div>
+                        {/if}
+                    </div>
+
+                    <div class="supplier-tender-card__place">
+                        <div class="supplier-tender-card__place-row">
+                            <span class="supplier-tender-card__place-label">Место поставки:</span>
+                            <span class="supplier-tender-card__place-value">{$summary.place|default:'—'|escape}</span>
+                        </div>
+                        <div class="supplier-tender-card__place-row">
+                            <span class="supplier-tender-card__place-label">Организатор:</span>
+                            <div class="supplier-tender-info__org-line">
+                                <span class="supplier-tender-card__place-value">
+                                    {if $organizer}{$organizer->getFullName()|escape}{else}—{/if}
+                                </span>
+                                {*
+                                {capture assign="tender_type_icon"}<img src="{$wa_theme_url}img/icons/details/tag.svg" width="16" height="16" alt="">{/capture}
+                                {include file="html/cabinet/partials/badge.html" badge_text=$tender_type.name|default:'Запрос цен' badge_size='small' badge_variant='tag' badge_leading=$tender_type_icon badge_leading_position='outside'}
+                                *}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="supplier-tender-info__divider" aria-hidden="true"></div>
+
+                <div class="supplier-tender-info__side">
+                    <div class="supplier-tender-info__side-block supplier-tender-info__side-block--price">
+                        <span class="supplier-tender-info__side-label">Начальная цена контракта</span>
+                        <span class="supplier-tender-info__price">
+                            {if $tender_data.hide_initial_price || $tender_data.budget === null || $tender_data.budget === '' || $tender_data.budget <= 0}
+                                Не указан
+                            {else}
+                                {$tender_data.budget|number_format:0:',':' '|escape} ₽
+                            {/if}
+                        </span>
+                    </div>
+                    <div class="supplier-tender-info__side-block supplier-tender-info__side-block--deadline">
+                        <span class="supplier-tender-info__side-label">Окончание приема заявок</span>
+                        <div class="supplier-tender-info__deadline">
+                            <span class="supplier-tender-info__deadline-date">
+                                {if $tender_data.end_at}{$tender_data.end_at|date_format:"%d.%m.%Y в %H:%M"}{else}—{/if}
+                            </span>
+                            {if $deadline.label}
+                                {include file="html/cabinet/partials/badge.html" badge_text=$deadline.label badge_size='small' badge_variant='tag' badge_outline=true}
+                            {/if}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- пока не надо это краткая инфа по заявке надо переделаить или вообще убрать -->
+            {*if $app_status_code == 'submitted'}
+                {include file="html/cabinet/supplier/tender/partials/tender-participation/tender-participation-hero.html"}
+            {/if*}
+        </div>
+
+        <!-- основной блок -->
+        <div class="tender-page__body js-tender-tabs">
+            <!-- табы -->
+            <div class="tender-page__tabs">
+                {include
+                    file="html/cabinet/partials/tabs.html"
+                    tabs=$tabs
+                    tabs_aria="Разделы извещения"
+                    tabs_size="large"
+                    tabs_with_panels=false
+                }
+            </div>
+            <!-- вкладки -->
+            <div class="tender-page__panels tabs-content">
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-notice.html"}
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-procurement-docs.html"}
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-positions.html"}
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-documents.html"}
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-questions.html"}
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-nonprice.html"}
+            </div>
+        </div>
+    </div>
+</div>

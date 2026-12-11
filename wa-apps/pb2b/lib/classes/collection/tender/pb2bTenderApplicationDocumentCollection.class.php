@@ -29,6 +29,12 @@ class pb2bTenderApplicationDocumentCollection extends pb2bWaproCollection
             'on' => array('file_link_id' => 'id'),
             'type' => 'LEFT',
             'as' => 'FL',
+        ), array(
+            'left' => 'FL',
+            'right' => new pb2bFileModel(),
+            'on' => array('file_id' => 'id'),
+            'type' => 'LEFT',
+            'as' => 'F',
         )));
 
         return $this->getCollection(array(
@@ -41,6 +47,7 @@ class pb2bTenderApplicationDocumentCollection extends pb2bWaproCollection
                 'comment' => null,
                 'file_link_id' => null,
                 array('field' => 'filename', 'table' => 'FL', 'as' => 'file_name'),
+                array('field' => 'size', 'table' => 'F', 'as' => 'file_size'),
                 'sort' => null,
             ),
             'order' => array('sort' => 'ASC', 'id' => 'ASC'),

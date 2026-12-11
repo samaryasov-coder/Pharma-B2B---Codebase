@@ -64,6 +64,10 @@ return [
     "api/$ROLE_BUYER/prequal/save/" => 'frontend/apiBuyerPrequalSave',
     "api/$ROLE_BUYER/prequal/publish/" => 'frontend/apiBuyerPrequalPublish',
     "api/$ROLE_BUYER/prequal/get/" => 'frontend/apiBuyerPrequalGet',
+    "api/$ROLE_BUYER/prequal/<id>/complete/" => 'frontend/apiBuyerPrequalComplete',
+    "api/$ROLE_BUYER/prequal/<id>/applications/<application_id>/decision/" => 'frontend/apiBuyerPrequalApplicationDecision',
+    "api/$ROLE_BUYER/prequal/<id>/applications/<application_id>/documents/download/" => 'frontend/apiBuyerPrequalApplicationDocumentsDownload',
+    "api/$ROLE_BUYER/prequal/<id>/applications/<application_id>/documents/<document_id>/file/" => 'frontend/apiBuyerPrequalApplicationDocumentFile',
     "api/$ROLE_BUYER/prequal/<id>/file/upload/" => 'frontend/apiBuyerPrequalFileUpload',
     "api/$ROLE_BUYER/prequal/<id>/file/<file_link_id>/" => 'frontend/apiBuyerPrequalFile',
     "api/$ROLE_SUPPLIER/prequal/<id>/submit/" => 'frontend/apiSupplierPrequalSubmit',
@@ -126,6 +130,7 @@ return [
     "api/$ROLE_SUPPLIER/tender/<id>/submit/" => 'frontend/apiSupplierTenderSubmit',
     "api/$ROLE_SUPPLIER/tender/<id>/withdraw/" => 'frontend/apiSupplierTenderWithdraw',
     "api/$ROLE_SUPPLIER/tender/<id>/file/upload/" => 'frontend/apiSupplierTenderFileUpload',
+    "api/$ROLE_SUPPLIER/tender/<id>/applications/<application_id>/documents/<document_id>/file/" => 'frontend/apiSupplierTenderApplicationDocumentFile',
     "api/$ROLE_SUPPLIER/tender/<id>/applications/<application_id>/criteria/<criterion_id>/file/" => 'frontend/apiSupplierTenderCriterionFile',
 
     "api/$ROLE_BOTH/company/select/" => 'frontend/apiCompanySelect',

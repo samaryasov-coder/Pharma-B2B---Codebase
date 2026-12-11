@@ -1,0 +1,110 @@
+<div
+    class="tab-content tender-page__panel tender-page__panel--results"
+    data-tab="results"
+    role="tabpanel"
+    hidden
+>
+    <div class="tender-page__main buyer-tender-results">
+        <div class="buyer-tender-results__loading js-buyer-results-loading" hidden>Загрузка…</div>
+        <div class="buyer-tender-results__error js-buyer-results-error" hidden></div>
+
+        <div class="buyer-tender-results__empty js-buyer-results-empty"{if $review_started || $tender_data.winner_selection_completed} hidden{/if}>
+            <p class="buyer-tender-results__empty-title">Рассмотрение ещё не начато</p>
+            <p class="des">
+                Сначала на вкладке «Оценка» нажмите «Начать рассмотрение заявок» — после этого здесь можно выбрать победителя.
+            </p>
+        </div>
+
+        <div class="buyer-tender-results__body js-buyer-results-body" hidden>
+            <section
+                class="buyer-tender-results__summary js-buyer-results-summary"
+                aria-label="Обзор выбора победителя"
+            >
+                <div class="buyer-tender-results__summary-main">
+                    <h3 class="buyer-tender-results__title">Выбор победителя</h3>
+
+                    <div class="buyer-tender-results__stats js-buyer-results-stats">
+                        <div class="buyer-tender-results__stat js-buyer-results-stat-selected" hidden>
+                            <span class="buyer-tender-results__stat-label">Выбрано позиций</span>
+                            <span class="buyer-tender-results__stat-value js-buyer-results-selected">—</span>
+                        </div>
+                        <div class="buyer-tender-results__stat js-buyer-results-stat-remaining" hidden>
+                            <span class="buyer-tender-results__stat-label">Осталось позиций</span>
+                            <span class="buyer-tender-results__stat-value js-buyer-results-remaining">—</span>
+                        </div>
+                        <div class="buyer-tender-results__stat">
+                            <span class="buyer-tender-results__stat-label">Подано предложений</span>
+                            <span class="buyer-tender-results__stat-value js-buyer-results-proposals">—</span>
+                        </div>
+                    </div>
+
+                    <p class="buyer-tender-results__unassigned js-buyer-results-unassigned" hidden></p>
+
+                    <div class="buyer-tender-results__badge js-buyer-results-badge" hidden></div>
+
+                    <div class="buyer-tender-results__winner js-buyer-results-winner" hidden>
+                        <span class="buyer-tender-results__stat-label">Победитель</span>
+                        <span class="buyer-tender-results__stat-value js-buyer-results-winner-name"></span>
+                        <span class="buyer-tender-results__winner-total js-buyer-results-winner-total" hidden></span>
+                    </div>
+
+                    <div class="buyer-tender-results__finished-wo js-buyer-results-finished-wo" hidden>
+                        <span class="buyer-tender-results__stat-label">Завершено без победителя</span>
+                        <span class="buyer-tender-results__stat-value js-buyer-results-finished-reason"></span>
+                    </div>
+                </div>
+                <div class="buyer-tender-results__summary-actions js-buyer-results-actions">
+                    <button
+                        type="button"
+                        class="button secondary js-buyer-winner-finish-wo"
+                        {if !$permissions.can_select_winner}hidden{/if}
+                    >
+                        Завершить без победителя
+                    </button>
+                    <button
+                        type="button"
+                        class="button primary js-buyer-winner-complete"
+                        disabled
+                        {if !$permissions.can_select_winner}hidden{/if}
+                    >
+                        Завершить выбор победителя
+                    </button>
+                </div>
+            </section>
+
+            <div
+                class="buyer-tender-results__method js-buyer-results-method"
+                {if !$tender_data.itemized_enabled || !$permissions.can_select_winner}hidden{/if}
+            >
+                <p class="buyer-tender-results__method-label" id="buyer-results-method-label">
+                    Метод выбора победителя
+                </p>
+                <div
+                    class="buyer-tender-results__mode js-buyer-results-mode"
+                    role="group"
+                    aria-labelledby="buyer-results-method-label"
+                >
+                    <button
+                        type="button"
+                        class="buyer-tender-results__mode-btn is-active js-buyer-results-mode-btn"
+                        data-mode="all"
+                    >
+                        Единый поставщик
+                    </button>
+                    <button
+                        type="button"
+                        class="buyer-tender-results__mode-btn js-buyer-results-mode-btn"
+                        data-mode="positional"
+                    >
+                        Попозиционный выбор
+                    </button>
+                </div>
+            </div>
+
+            <div
+                class="buyer-results-table js-buyer-results-table-wrap"
+                aria-label="Таблица выбора победителя"
+            ></div>
+        </div>
+    </div>
+</div>

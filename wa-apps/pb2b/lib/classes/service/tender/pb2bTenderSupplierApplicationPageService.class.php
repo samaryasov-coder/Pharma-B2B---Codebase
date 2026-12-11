@@ -1,7 +1,9 @@
 <?php
 
+// строе  надо убрать 
 class pb2bTenderSupplierApplicationPageService
 {
+    // строе  надо убрать 
     public function getSupplierPageData(int $tender_id, pb2bCompany $company): array
     {
         $service = new pb2bTenderApplicationService();

@@ -8,6 +8,11 @@ enum pb2bTenderParticipationStep: string
     case QUALIFICATION = 'qualification';
     case PROPOSAL = 'proposal';
 
+    public static function applicationSteps(): array
+    {
+        return array(self::NON_PRICE, self::PROPOSAL);
+    }
+
     public function name(): string
     {
         return match ($this) {

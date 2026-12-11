@@ -14,12 +14,6 @@ class pb2bFrontendApiBuyerTenderApplicationDecisionController extends pb2bFronte
 
         $tender_id = waRequest::param('id', 0, waRequest::TYPE_INT);
         $application_id = waRequest::param('application_id', 0, waRequest::TYPE_INT);
-        if ($tender_id <= 0) {
-            throw new waException('Не указан тендер', pb2bHttpStatus::BAD_REQUEST);
-        }
-        if ($application_id <= 0) {
-            throw new waException('Не указана заявка', pb2bHttpStatus::BAD_REQUEST);
-        }
 
         $payload = array(
             'approval_status' => waRequest::post('approval_status', null, waRequest::TYPE_STRING_TRIM),

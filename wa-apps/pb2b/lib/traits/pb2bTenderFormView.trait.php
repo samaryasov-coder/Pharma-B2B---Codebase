@@ -63,7 +63,7 @@ trait pb2bTenderFormViewTrait
 
     protected function renderTenderFormTemplate(): void
     {
-        $this->setThemeTemplate('html/cabinet/buyer/tenders/tender-form.html');
+        $this->setThemeTemplate('html/cabinet/buyer/tender/tender-form.html');
     }
 
     protected function redirectToBuyerTendersList(): void

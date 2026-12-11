@@ -1,0 +1,238 @@
+<section class="detail-section tender-participation-proposal" aria-labelledby="participation-proposal-title">
+    <h2 id="participation-proposal-title" class="tender-participation__panel-title">Подача предложения</h2>
+    {if $application_status == 'withdrawn'}
+        <div class="tender-participation__panel empty-container">
+            <span class="icon"><svg><use href="#icon-info"></use></svg></span>
+            <span class="title">Заявка отозвана</span>
+            <span class="des">Повторно участвовать в этом тендере нельзя.</span>
+        </div>
+    {else}
+        <div class="tender-participation__panel tender-participation-proposal__shell">
+            <nav class="tender-participation-proposal__nav" aria-label="Разделы предложения">
+                <button type="button" class="tender-participation-proposal__nav-item js-participation-proposal-sub is-active" data-sub="lots" aria-controls="participation-lots" aria-pressed="true">Позиции и лоты</button>
+                <button type="button" class="tender-participation-proposal__nav-item js-participation-proposal-sub" data-sub="documents" aria-controls="participation-documents" aria-pressed="false">Запрашиваемые документы</button>
+            </nav>
+
+            <div class="tender-participation-proposal__main">
+                <section id="participation-lots" class="tender-participation-proposal__panel" data-sub="lots" aria-labelledby="participation-lots-title">
+                    <div class="tender-participation-proposal__heading">
+                        <h3 id="participation-lots-title" class="tender-form-section__title">Позиции тендера</h3>
+                        <button type="button" class="button secondary small tender-participation-proposal__tool" disabled>
+                            <img src="{$wa_theme_url}img/icons/tender-proposal/document-plus.svg" alt="" width="18" height="18">
+                            Создать шаблон
+                        </button>
+                    </div>
+                    {if $items}
+                        <div class="tender-participation-proposal__table-wrap">
+                            <div class="tender-participation-proposal__toolbar">
+                                <div class="tender-participation-proposal__tools">
+                                    {assign var=vat_options value=['0%', '10%', '20%', 'Без НДС']}
+                                    <select id="participation-vat-all" class="tender-participation-proposal__vat-field js-participation-vat-all"{if !$can_edit} disabled{/if}>
+                                        <option value="">—</option>
+                                        {foreach $vat_options as $rate}<option value="{$rate|escape}">{$rate|escape}</option>{/foreach}
+                                    </select>
+                                    <label for="participation-vat-all">Применить НДС ко всем позициям</label>
+                                </div>
+                                <div class="tender-participation-proposal__tools">
+                                    <label class="tender-participation-proposal__analogs">
+                                        <input type="checkbox" disabled{if $tender.data.allow_analogues|default:false} checked{/if}>
+                                        <span>Разрешить предложение аналогов</span>
+                                    </label>
+                                    <button type="button" class="button secondary small tender-participation-proposal__tool js-participation-expand" aria-label="Переключить полноэкранный режим таблицы">
+                                        <img src="{$wa_theme_url}img/icons/tender-proposal/expand.svg" alt="" width="20" height="20">
+                                    </button>
+                                </div>
+                            </div>
+                            <table class="tender-participation-proposal__table" aria-labelledby="participation-lots-title">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="is-num">Номер</th>
+                                        <th scope="col">Наименование</th>
+                                        <th scope="col" class="is-qty">Кол-во</th>
+                                        <th scope="col" class="is-unit">Ед.</th>
+                                        <th scope="col" class="is-vat">НДС</th>
+                                        <th scope="col" class="is-price">Цена за ед., ₽</th>
+                                        <th scope="col" class="is-comment">Комментарий</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {foreach $items as $item}
+                                        {assign var=app_item value=$app_items[$item.id]|default:null}
+                                        {assign var=vat value=$app_item.vat_rate|default:$item.vat_rate|default:''}
+                                        {if is_numeric($vat)}
+                                            {assign var=vat value=$vat|cat:'%'}
+                                        {elseif in_array($vat, ['none', 'without', 'without_vat', 'no_vat', 'без ндс', 'безндс'], true)}
+                                            {assign var=vat value='Без НДС'}
+                                        {/if}
+                                        <tr class="js-participation-lot-row" data-tender-item-id="{$item.id|escape}" data-qty="{$item.qty|default:1|escape}">
+                                            <td class="is-num">{$item@iteration}</td>
+                                            <td>
+                                                {$item.name|default:'—'|escape}
+                                                {if $item.delivery_place|default:''}
+                                                    <span class="tender-participation-proposal__item-meta">{$item.delivery_place|escape}</span>
+                                                {/if}
+                                            </td>
+                                            <td>{$item.qty|default:'—'|escape}</td>
+                                            <td>{$item.unit|default:'—'|escape}</td>
+                                            <td>
+                                                <select class="tender-participation-proposal__vat-field js-participation-vat"
+                                                    aria-label="Ставка НДС — {$item.name|escape}"{if !$can_edit} disabled{/if}>
+                                                    {if !in_array($vat, $vat_options, true)}
+                                                        <option value="{$vat|escape}" selected>{$vat|default:'—'|escape}</option>
+                                                    {/if}
+                                                    {foreach $vat_options as $rate}
+                                                        <option value="{$rate|escape}"{if $vat == $rate} selected{/if}>{$rate|escape}</option>
+                                                    {/foreach}
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <input type="number" min="0" step="0.01"
+                                                    class="input tender-participation-proposal__price-input js-participation-price"
+                                                    data-tender-item-id="{$item.id|escape}"
+                                                    value="{$app_item.price_per_unit|default:''|escape}"
+                                                    placeholder="Введите"
+                                                    aria-label="Цена за единицу — {$item.name|escape}"
+                                                    {if !$can_edit}disabled{/if}>
+                                            </td>
+                                            <td>
+                                                <button type="button" class="button outline small tender-participation-proposal__tool js-participation-comment"
+                                                    data-item-name="{$item.name|escape}"{if !$can_edit} disabled{/if}>
+                                                    <img src="{$wa_theme_url}img/icons/tender-proposal/comment.svg" alt="" width="18" height="18">
+                                                    <span>Добавить</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    {/foreach}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="tender-participation-proposal__summary" aria-live="polite">
+                            <h4 class="tender-form-section__title">Итоговая стоимость</h4>
+                            <dl>
+                                <div><dt>Сумма без НДС:</dt><dd class="js-participation-lots-total">0 ₽</dd></div>
+                                <div><dt>Сумма НДС:</dt><dd class="js-participation-lots-vat">0 ₽</dd></div>
+                                <div class="tender-participation-proposal__summary-total"><dt>Итого с НДС:</dt><dd class="js-participation-lots-gross">0 ₽</dd></div>
+                            </dl>
+                        </div>
+                    {else}
+                        <p class="des">Нет позиций для ценообразования.</p>
+                    {/if}
+                </section>
+
+                <section id="participation-documents" class="tender-participation-proposal__panel" data-sub="documents" aria-labelledby="participation-documents-title" hidden>
+                    <h3 id="participation-documents-title" class="tender-form-section__title">Запрашиваемые документы</h3>
+                    {if $application_status == 'submitted'}
+                        {assign var=document_status value='Прикреплён'}
+                    {else}
+                        {assign var=document_status value='Готов к отправке'}
+                    {/if}
+                    {foreach $documents as $doc}
+                        {assign var=answer value=$app_documents[$doc.id]|default:null}
+                        {assign var=file_link_id value=$answer.file_link_id|default:0}
+                        <article class="document-card proposal-document js-participation-doc-row{if $file_link_id} is-ready{/if}"
+                            aria-labelledby="proposal-document-{$doc.id|escape}"
+                            data-tender-document-id="{$doc.id|escape}"
+                            data-doc-name="{$doc.name|escape}"
+                            data-file-link-id="{$file_link_id|escape}"
+                            data-app-doc-id="{$answer.id|default:0|escape}"
+                            data-comment="{$answer.comment|default:''|escape}">
+                            <div class="proposal-document__body">
+                                <span class="proposal-document__number" aria-hidden="true">
+                                    <span class="indicator"><svg><use href="#icon-check"></use></svg></span>
+                                    <span class="numb">{$doc@iteration}.</span>
+                                </span>
+                                <div class="proposal-document__content">
+                                    <div class="proposal-document__heading">
+                                        <h4 id="proposal-document-{$doc.id|escape}">{$doc.name|escape}{if $doc.is_required} <span class="prequal-parameter__required" aria-label="обязательный документ">*</span>{/if}</h4>
+                                        <span class="proposal-document__pending">
+                                            {if $file_link_id}
+                                                {include file="html/cabinet/partials/badge.html" badge_text=$document_status badge_size="small" badge_tone="success"}
+                                            {else}
+                                                {include file="html/cabinet/partials/badge.html" badge_text="Ожидает документ" badge_size="small" badge_tone="warning"}
+                                            {/if}
+                                        </span>
+                                    </div>
+                                    {if $doc.description|default:''}
+                                        <div class="proposal-document__description">
+                                            <span>Описание</span>
+                                            <div>{$doc.description|escape|nl2br}</div>
+                                        </div>
+                                    {/if}
+                                    <div class="divider"></div>
+                                    <div class="file-item proposal-document__file">
+                                        <div class="file-left proposal-document__file-info">
+                                            <span class="file-ext icon square proposal-document__file-icon">
+                                                <svg aria-hidden="true"><use href="#icon-document-text"></use></svg>
+                                            </span>
+                                            <div class="file-info">
+                                                <div class="file-name js-participation-doc-status" aria-live="polite">{$answer.file_name|default:'Файл не загружен'|escape}</div>
+                                                <div class="file-meta js-participation-doc-meta">
+                                                    {if $file_link_id}Файл загружен{if $answer.file_size|default:0} · {($answer.file_size / 1024)|ceil} КБ{/if}{else}PDF, DOC, DOCX до 10 МБ{/if}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="file-actions proposal-document__actions">
+                                            <a class="file-preview button secondary small icon-only js-participation-doc-view"
+                                                {if $file_link_id && $answer.id|default:0}href="/api/supplier/tender/{$tender.id|escape}/applications/{$application.id|escape}/documents/{$answer.id|escape}/file/"{/if}
+                                                hx-boost="false" aria-label="Открыть файл">
+                                                <svg aria-hidden="true"><use href="#icon-eye"></use></svg>
+                                            </a>
+                                            {if $can_edit}
+                                                <label class="button secondary small prequal-document-upload proposal-document__upload">
+                                                    <svg class="proposal-document__upload-icon" aria-hidden="true"><use href="#icon-file-upload"></use></svg>
+                                                    <svg class="proposal-document__replace-icon" aria-hidden="true"><use href="#icon-arrow-rounded-square"></use></svg>
+                                                    <span class="proposal-document__upload-text">Загрузить файл</span>
+                                                    <input type="file" class="js-participation-doc-file" aria-label="Файл для документа «{$doc.name|escape}»" accept=".pdf,.doc,.docx">
+                                                </label>
+                                                <button type="button" class="file-remove button secondary small icon-only js-participation-doc-remove" aria-label="Убрать вложение">
+                                                    <svg aria-hidden="true"><use href="#icon-x-mark"></use></svg>
+                                                </button>
+                                            {/if}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {if $doc.file_link_id|default:0}
+                                <div class="proposal-document__footer">
+                                    <a class="button small ghost" hx-boost="false" href="/api/supplier/tender/{$tender.id|escape}/documents/download/?scope=template&amp;document_id={$doc.id|escape}">
+                                        <svg aria-hidden="true"><use href="#icon-arrow-down-tray"></use></svg>
+                                        Скачать шаблон
+                                    </a>
+                                </div>
+                            {/if}
+                        </article>
+                    {foreachelse}
+                        <p class="des">Организатор не запросил дополнительные документы.</p>
+                    {/foreach}
+                    {if $documents}<p class="des js-participation-docs-summary" aria-live="polite"></p>{/if}
+                </section>
+            </div>
+        </div>
+    {/if}
+    {if $can_edit && $items}
+        <template class="js-participation-comment-template">
+            <form class="proposal-comment">
+                <div class="proposal-comment__body">
+                    <div>
+                        <div class="proposal-comment__position-label">Название позиции</div>
+                        <div class="proposal-comment__position js-proposal-comment-position"></div>
+                    </div>
+                    <div class="proposal-comment__field">
+                        <label for="proposal-item-comment">Комментарий</label>
+                        <div class="textarea-box">
+                            <textarea id="proposal-item-comment" rows="3" maxlength="200"
+                                placeholder="Укажите особенности поставки, комплектации, гарантии или другие комментарии к позиции."
+                                aria-describedby="proposal-item-comment-count"></textarea>
+                            <span id="proposal-item-comment-count" class="char-counter">0/200</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="proposal-comment__footer">
+                    <button type="button" class="button secondary modal-cancel">Отменить</button>
+                    <button type="submit" class="button primary" disabled>Добавить</button>
+                </div>
+            </form>
+        </template>
+    {/if}
+</section>

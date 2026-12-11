@@ -1,0 +1,6 @@
+<div class="tab-content tender-page__panel tender-page__panel--procurementDocs tender-page__panel--with-aside" role="tabpanel" data-tab="procurementDocs" hidden>
+    <div class="tender-page__main">
+        {include file="html/cabinet/partials/document-files.html" document_files=$procurement_documents document_download_url="/api/supplier/tender/{$tender.id}/documents/download/"}
+    </div>
+    {include file="html/cabinet/supplier/tender/partials/tender-side-panel.html"}
+</div>

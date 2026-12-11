@@ -25,6 +25,6 @@ class pb2bFrontendCabinetPrequalParticipationAction extends pb2bFrontendCabinetA
             'items' => $prequal->getItems(),
             'documents' => $prequal->getDocuments(pb2bPrequalDocument::KIND_REQUIREMENT),
         ));
-        $this->setCabinetThemeTemplate('prequal-participation.html');
+        $this->setCabinetThemeTemplate('prequal/prequal-participation.html');
     }
 }

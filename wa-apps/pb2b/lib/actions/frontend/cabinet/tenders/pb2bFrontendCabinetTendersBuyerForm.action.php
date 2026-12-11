@@ -1,7 +1,7 @@
 <?php
 class pb2bFrontendCabinetTendersBuyerFormAction extends pb2bFrontendCabinetBuyerFormAction
 {
-    protected string $module = 'tenders';
+    protected string $module = 'tender';
 
     public function methodAction()
     {

@@ -10,24 +10,6 @@ class pb2bTenderInvitationCollection extends pb2bWaproCollection
         parent::__construct($hash);
     }
 
-    public function existsForTenderAndCompany(int $tender_id, int $supplier_company_id): bool
-    {
-        if ($tender_id <= 0 || $supplier_company_id <= 0) {
-            return false;
-        }
-        $this->model->setWhere(array(
-            'tender_id' => array('value' => $tender_id),
-            'supplier_company_id' => array('value' => $supplier_company_id),
-        ));
-        $rows = $this->getCollection(array(
-            'key' => false,
-            'select' => array('id' => null),
-            'limit' => 1,
-        ));
-
-        return !empty($rows);
-    }
-
     public function countsByTenderIds(array $tender_ids): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $tender_ids), static fn(int $id): bool => $id > 0)));

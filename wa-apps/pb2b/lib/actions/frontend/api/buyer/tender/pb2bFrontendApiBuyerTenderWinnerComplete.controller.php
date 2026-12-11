@@ -2,7 +2,7 @@
 
 /**
  * POST api/buyer/tender/<id>/winner/complete/
- * Зафиксировать выбор: → summarizing_results + winner_selection_completed.
+ * Зафиксировать выбор и перейти к заключению договора.
  */
 class pb2bFrontendApiBuyerTenderWinnerCompleteController extends pb2bFrontendCabinetController
 {

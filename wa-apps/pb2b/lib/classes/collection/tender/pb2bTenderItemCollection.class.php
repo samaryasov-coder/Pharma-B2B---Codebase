@@ -12,7 +12,7 @@ class pb2bTenderItemCollection extends pb2bWaproCollection
         parent::__construct($hash);
     }
 
-    public function getByTenderId(int $tender_id): array
+    public function getByTenderId(int $tender_id, bool $hide_price = false): array
     {
         if ($tender_id <= 0) return array();
 
@@ -28,22 +28,24 @@ class pb2bTenderItemCollection extends pb2bWaproCollection
             ),
         ));
 
+        $select = array(
+            'id' => null,
+            'tender_id' => null,
+            'name' => null,
+            'qty' => null,
+            'unit' => null,
+            'vat_rate' => null,
+            'delivery_place' => null,
+            'comment' => null,
+            'file_link_id' => null,
+            'sort' => null,
+            array('field' => 'filename', 'table' => 'FL', 'as' => 'file_name'),
+        );
+        if (!$hide_price) $select['max_price_no_vat'] = null;
+
         return $this->getCollection(array(
             'key' => false,
-            'select' => array(
-                'id' => null,
-                'tender_id' => null,
-                'name' => null,
-                'qty' => null,
-                'unit' => null,
-                'max_price_no_vat' => null,
-                'vat_rate' => null,
-                'delivery_place' => null,
-                'comment' => null,
-                'file_link_id' => null,
-                'sort' => null,
-                array('field' => 'filename', 'table' => 'FL', 'as' => 'file_name'),
-            ),
+            'select' => $select,
             'order' => array('sort' => 'ASC', 'id' => 'ASC'),
         ));
     }

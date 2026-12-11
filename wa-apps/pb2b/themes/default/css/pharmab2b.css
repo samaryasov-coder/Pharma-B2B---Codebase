@@ -3793,6 +3793,8 @@ textarea{
 
 .input-required {
     color: var(--error-base);
+    font: var(--text-font-p4);
+    vertical-align: super;
 }
 
 .search-visible .select2-search--dropdown.select2-search--hide {

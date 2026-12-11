@@ -1,0 +1,69 @@
+{assign var=published value=$item.tender.published_at|default:''}
+<article class="supplier-tender-card"
+    data-type="{$item.tender.type.code|default:''|escape}"
+    data-id="{$item.tender.id|intval}"
+    data-has-application="{if $item.application}1{else}0{/if}"
+    data-application-submitted="{if ($item.application.status.code|default:'') == 'submitted'}1{else}0{/if}"
+    data-search="{$item.tender.title|default:''|escape} {$item.tender.number|default:''|escape} {$item.tender.type.name|default:''|escape} {$item.tender.status.name|default:''|escape} {$item.application.status.name|default:''|escape} {($item.application.status.code|default:'')|escape}">
+    <div class="supplier-tender-card__main">
+
+        <div class="supplier-tender-card__info">
+            <div class="supplier-tender-card__date-row">
+                <div class="supplier-tender-card__date-info">
+                    <span class="supplier-tender-card__date">Дата публикации: {if $published && substr($published, 0, 10) != '0000-00-00'}{$published|date_format:'%d.%m.%Y'|escape}{else}—{/if}</span>
+                    {if $item.card.category|default:''}
+                        <span class="supplier-tender-card__date-dot" aria-hidden="true"></span>
+                        <span class="supplier-tender-card__date">Категория: {$item.card.category|escape}</span>
+                    {/if}
+                </div>
+                <span class="badge badge--shared badge--medium {$item.tender.status.tone|default:'info'|escape}">{$item.tender.status.name|default:'—'|escape}</span>
+            </div>
+            
+            <div class="supplier-tender-card__heading">
+                <div class="supplier-tender-card__titles">
+                    <h3 class="supplier-tender-card__title">{$item.tender.title|default:'Без названия'|escape}</h3>
+                    <div class="supplier-tender-card__number">{$item.tender.type.name|default:'Тендер'|escape}{if $item.tender.number|default:''} №{$item.tender.number|escape}{/if}</div>
+                </div>
+                <div class="supplier-tender-card__tags">
+                    {foreach $item.requirements|default:[] as $requirement}
+                        {include file="html/cabinet/partials/badge.html" badge_text=$requirement badge_variant='tag' badge_outline=true badge_leading='<svg><use href="#icon-alert"></use></svg>'}
+                    {/foreach}
+                </div>
+            </div>
+        </div>
+
+        <div class="supplier-tender-card__place">
+            {if ($item.tender.type.code|default:'' != 'prequalification')}
+                <div class="supplier-tender-card__place-row">
+                    <span class="supplier-tender-card__place-label">Город:</span>
+                    <span class="supplier-tender-card__place-value">{$item.card.city|default:'—'|escape}</span>
+                </div>
+            {/if}
+            <div class="supplier-tender-card__place-row supplier-tender-card__place-row--org">
+                <div class="supplier-tender-card__org">
+                    <span class="supplier-tender-card__place-label">Организатор:</span>
+                    <span class="supplier-tender-card__place-value">{$item.card.organizer|default:'—'|escape}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="supplier-tender-card__side">
+        <div class="supplier-tender-card__offer">
+            {if ($item.tender.type.code|default:'' != 'prequalification')}
+                <div class="supplier-tender-card__price">
+                    <span class="supplier-tender-card__side-label">Начальная цена контракта</span>
+                    <span class="supplier-tender-card__price-value">{if !$item.tender.hide_initial_price|default:false && $item.tender.budget|default:0 > 0}{$item.tender.budget|number_format:2:',':' '|regex_replace:'/([,]00|0)$/':''} ₽{else}Не указан{/if}</span>
+                </div>
+            {/if}
+            <div class="supplier-tender-card__deadline">
+                <span class="supplier-tender-card__side-label">Окончание приема заявок</span>
+                <div class="supplier-tender-card__deadline-row">
+                    <span class="supplier-tender-card__deadline-value">{if $item.tender.end_at|default:'' && substr($item.tender.end_at, 0, 10) != '0000-00-00'}{$item.tender.end_at|date_format:'%d.%m.%Y в %H:%M'|escape}{else}—{/if}</span>
+                    {if $item.deadline.label}{include file="html/cabinet/partials/badge.html" badge_text=$item.deadline.label badge_size='small' badge_variant='tag' badge_outline=true}{/if}
+                </div>
+            </div>
+        </div>
+        <button type="button" class="supplier-tender-card__fav" aria-label="Добавить в избранное"><svg aria-hidden="true"><use href="#icon-star"></use></svg></button>
+    </div>
+</article>

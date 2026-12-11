@@ -3,8 +3,6 @@
 class pb2bTenderApplicationResource extends pb2bBaseJsonResource
 {
     private bool $include_prices = false;
-
-    /** Показывать is_winner (только buyer; поставщику в Wave 3 не отдаём). */
     private bool $include_winner = false;
 
     /** @var list<object|array> */
@@ -71,6 +69,39 @@ class pb2bTenderApplicationResource extends pb2bBaseJsonResource
     public static function isBuyerPriceVisible(string $tender_status_code): bool
     {
         return pb2bTenderStatus::isBuyerPriceVisible($tender_status_code);
+    }
+
+    public function buyerOffer(pb2bTender $tender, pb2bCompany $supplier, array $notice_items, array $notice_criteria, array $notice_documents): array
+    {
+        $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+        $prices_visible = pb2bTenderStatus::isBuyerPriceVisible($status?->value ?? '');
+        $show_initial_price = empty($tender->data['hide_initial_price']);
+        $criterion_fields = array_flip(array('id', 'name', 'title', 'type', 'is_mandatory'));
+        $application = $this->resource;
+
+        return array(
+            'application' => $this
+                ->withPrices($prices_visible && $application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED)
+                ->withWinnerFlags()
+                ->additional(array('supplier' => array(
+                    'name' => (string) ($supplier->data['name'] ?? ''),
+                    'fullname' => trim($supplier->getFullName()),
+                    'inn' => (string) ($supplier->data['inn'] ?? ''),
+                    'address' => (string) ($supplier->data['jur_address'] ?? ''),
+                    'phone' => (string) ($supplier->data['phone'] ?? ''),
+                )))
+                ->resolve(),
+            'notice_items' => array_map(
+                static fn(array $item): array => pb2bTenderItemResource::make($item)->withInitialPrice($show_initial_price)->resolve(),
+                $notice_items
+            ),
+            'notice_documents' => pb2bTenderDocumentResource::collection($notice_documents),
+            'notice_criteria' => array_map(
+                static fn(array $criterion): array => array_intersect_key($criterion, $criterion_fields),
+                array_values($notice_criteria)
+            ),
+            'prices_visible' => (int) $prices_visible,
+        );
     }
 
     public function toArray(): array

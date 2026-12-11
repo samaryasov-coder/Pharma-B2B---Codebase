@@ -81,7 +81,6 @@ enum pb2bTenderPageTab: string
         return array(
             self::OVERVIEW->toArray(true),
             self::QUESTIONS->toArray(),
-            self::PARTICIPANTS->toArray(),
             self::RESULTS->toArray(),
         );
     }
@@ -109,10 +108,10 @@ enum pb2bTenderPageTab: string
     private function supplierApplicationTab(bool $active = false): array
     {
         $template = match ($this) {
-            self::TENDER_INFO => 'html/cabinet/supplier/partials/tender-application-notice.html',
-            self::POSITIONS => 'html/cabinet/supplier/partials/tender-application-positions.html',
-            self::REQUESTED_DOCUMENTS => 'html/cabinet/supplier/partials/tender-application-documents.html',
-            self::NON_PRICE => 'html/cabinet/supplier/partials/tender-application-nonprice.html',
+            self::TENDER_INFO => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-notice.html',
+            self::POSITIONS => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-positions.html',
+            self::REQUESTED_DOCUMENTS => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-documents.html',
+            self::NON_PRICE => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-nonprice.html',
             default => null,
         };
 

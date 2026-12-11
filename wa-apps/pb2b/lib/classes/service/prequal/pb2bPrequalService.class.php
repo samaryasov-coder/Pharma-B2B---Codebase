@@ -4,7 +4,12 @@ class pb2bPrequalService extends pb2bBaseService
 {
     public function listFromBuyer(pb2bCompany $company): array
     {
-        return (new pb2bPrequalCollection())->getBuyerList((int) $company->id);
+        $rows = (new pb2bPrequalCollection())->getBuyerList((int) $company->id);
+        foreach ($rows as &$row) {
+            $row['status'] = $this->updateStatusByDates($row);
+        }
+        unset($row);
+        return $rows;
     }
 
     public function listFromSupplier(pb2bCompany $company): array
@@ -19,8 +24,8 @@ class pb2bPrequalService extends pb2bBaseService
         $out = array();
         foreach ((new pb2bPrequalCollection())->getSupplierCandidates() as $row) {
             if (!pb2bPrequalPolicy::viewSupplierData($row, $company, isset($invitations[(int) $row['id']]))) continue;
+            $row['status'] = $this->updateStatusByDates($row);
             $out[] = array(
-                'kind' => 'prequal',
                 'tender' => array(
                     'id' => (int) $row['id'],
                     'number' => $row['procedure_code'],
@@ -50,6 +55,8 @@ class pb2bPrequalService extends pb2bBaseService
             throw new waException('Нет доступа к процедуре ПК', pb2bHttpStatus::FORBIDDEN);
         }
 
+        $status_id = $this->updateStatusByDates($prequal->data);
+        if ($status_id !== (int) $prequal->data['status']) $prequal = new pb2bPrequal($id);
         return $prequal;
     }
 
@@ -66,7 +73,36 @@ class pb2bPrequalService extends pb2bBaseService
             }
         }
         if (!pb2bPrequalPolicy::viewAsSupplier($prequal, $company, $has_invitation)) throw new waException('Процедура ПК недоступна', pb2bHttpStatus::FORBIDDEN);
+        $status_id = $this->updateStatusByDates($prequal->data);
+        if ($status_id !== (int) $prequal->data['status']) $prequal = new pb2bPrequal($id);
         return $prequal;
+    }
+
+    private function updateStatusByDates(array $row): int
+    {
+        $status_id = (int) ($row['status'] ?? 0);
+        $status = pb2bPrequalStatus::tryFromId($status_id);
+        if (!in_array($status, array(pb2bPrequalStatus::PUBLISHED, pb2bPrequalStatus::ACCEPTING_APPLICATIONS), true)) return $status_id;
+
+        $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow')))->format('Y-m-d H:i:s');
+        $start = (string) ($row['accept_start_datetime'] ?? '');
+        $end = (string) ($row['accept_end_datetime'] ?? '');
+        if ($end === '') return $status_id;
+        if ($end <= $now) {
+            $next = pb2bPrequalStatus::REVIEW;
+        } elseif ($status === pb2bPrequalStatus::PUBLISHED && ($start === '' || $start <= $now)) {
+            $next = pb2bPrequalStatus::ACCEPTING_APPLICATIONS;
+        } else {
+            return $status_id;
+        }
+
+        $next_id = $next->id();
+        if ($next_id <= 0) throw new waException('Статус процедуры ПК не настроен', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+        $model = new pb2bPrequalModel();
+        $result = $model->updateByField(array('id' => (int) $row['id'], 'status' => $status_id), array('status' => $next_id));
+        if ($result === false) throw new waException('Не удалось обновить статус процедуры ПК', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+        $current = $model->getById((int) $row['id']);
+        return (int) ($current['status'] ?? $status_id);
     }
 
     public function getBuyerOverview(int $id, pb2bCompany $company): array
@@ -89,6 +125,7 @@ class pb2bPrequalService extends pb2bBaseService
 
         $companies = array();
         $decisions = array();
+        $result_decisions = array();
         if ($applications) {
             $companies = (new pb2bCompanyCollection(array(
                 'col' => array('id' => array('simile' => 'IN', 'value' => array_keys($participants))),
@@ -98,7 +135,10 @@ class pb2bPrequalService extends pb2bBaseService
                 'col' => array('application_id' => array('simile' => 'IN', 'value' => $application_ids)),
             )))->getCollection(array('key' => false, 'select' => array('application_id' => null, 'decision' => null)));
             foreach ($items as $item) {
-                if (!empty($item['decision'])) $decisions[(int) $item['application_id']][(int) $item['decision']] = true;
+                $application_id = (int) $item['application_id'];
+                $decision_id = (int) ($item['decision'] ?? 0);
+                $result_decisions[$application_id][$decision_id] = true;
+                if ($decision_id) $decisions[$application_id][$decision_id] = true;
             }
         }
 
@@ -108,6 +148,7 @@ class pb2bPrequalService extends pb2bBaseService
             'applications' => $applications,
             'application_companies' => $companies,
             'application_decisions' => $decisions,
+            'result_decisions' => $result_decisions,
             'counts' => array(
                 'invited' => count($invitations),
                 'participants' => count($participants),
@@ -213,7 +254,38 @@ class pb2bPrequalService extends pb2bBaseService
         if ($status_id <= 0) throw new waException('Статус публикации ПК не настроен', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
         $result = $prequal->save(array_merge($prequal->data, array('status' => $status_id)));
         if (!empty($result['error'])) throw new waException((string) ($result['message'] ?? 'Не удалось опубликовать ПК'), pb2bHttpStatus::BAD_REQUEST);
+        $status_id = $this->updateStatusByDates($prequal->data);
+        if ($status_id !== (int) $prequal->data['status']) $prequal = new pb2bPrequal($id);
         return $prequal;
+    }
+
+    public function completeFromBuyer(int $id, pb2bCompany $company): void
+    {
+        $this->getFromBuyer($id, $company);
+        $model = new pb2bPrequalModel();
+        $model->query('START TRANSACTION');
+
+        try {
+            $model->lockForUpdate($id);
+            $prequal = $this->getFromBuyer($id, $company);
+            if (pb2bPrequalStatus::tryFromId((int) $prequal->data['status']) !== pb2bPrequalStatus::REVIEW) {
+                throw new waException('Завершить можно только предквалификацию на этапе проверки заявок', pb2bHttpStatus::CONFLICT);
+            }
+
+            foreach ($prequal->getApplications() as $application) {
+                $status = pb2bPrequalApplicationStatus::tryFromId((int) $application['status']);
+                if (in_array($status, array(pb2bPrequalApplicationStatus::SUBMITTED, pb2bPrequalApplicationStatus::IN_REVIEW), true)) {
+                    throw new waException('Рассмотрите все поданные заявки перед завершением предквалификации', pb2bHttpStatus::CONFLICT);
+                }
+            }
+
+            $result = $prequal->save(array_merge($prequal->data, array('status' => pb2bPrequalStatus::COMPLETED->id())));
+            if (!empty($result['error'])) throw new waException('Не удалось завершить предквалификацию', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+            $model->query('COMMIT');
+        } catch (Throwable $e) {
+            $model->query('ROLLBACK');
+            throw $e;
+        }
     }
 
     private function saveItems(pb2bPrequal $prequal, array $rows): void

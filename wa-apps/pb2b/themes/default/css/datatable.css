@@ -136,6 +136,16 @@ table.base-table>tbody>tr>td{
     font-weight: var(--font-weight-regular);
 }
 
+table.base-table.base-table--compact > thead > tr > th,
+table.base-table.base-table--compact > tbody > tr > td {
+    font: var(--text-font-p3);
+    font-weight: var(--font-weight-regular);
+}
+
+table.base-table.base-table--compact > thead > tr > th {
+    font-weight: var(--font-weight-medium);
+}
+
 table.dataTable,
 div.dt-layout-table div.dt-layout-cell{
     border: 1px solid var(--table-border-color);

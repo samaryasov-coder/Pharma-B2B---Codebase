@@ -1,0 +1,255 @@
+<div class="tab-content tender-page__panel tender-page__panel--with-aside" data-tab="results" role="tabpanel" hidden>
+    <div class="tender-page__main tender-participants">
+       
+        <!-- список участников -->
+        <div class="tender-participants__list-view js-prequal-participants-list-view">
+            <!-- это небольшой блок вкотором выодятся Квалифицированы Не прошли На проверке, надо будет сюда перенести пока так-->
+            {include file="html/cabinet/buyer/prequal/partials/prequal-tabs/prequal-tab-results.html"}
+            
+            <!-- тулбар -->
+            <div class="tender-participants-toolbar">
+                <div class="tender-participants-toolbar__search">
+                    <span class="tender-participants-toolbar__search-icon" aria-hidden="true"><svg><use href="#icon-search"></use></svg></span>
+                    <input 
+                        type="search" 
+                        class="tender-participants-toolbar__search-input js-prequal-participants-search" 
+                        placeholder="Поиск" 
+                        aria-label="Поиск участников" 
+                        autocomplete="off">
+                </div>
+            </div>
+
+
+            {if $applications}
+                <div class="tender-participants__empty js-prequal-search-empty" hidden>
+                    <p class="tender-participants__empty-title">Ничего не найдено</p>
+                    <p class="des">Попробуйте изменить поисковый запрос.</p>
+                </div>
+
+                 <!-- список заявок -->
+                <ul class="tender-participants__list js-prequal-participants-list">
+                    {foreach $applications as $application}
+                        {assign var=company_id value=$application.supplier_company_id|intval}
+                        {assign var=company value=$application_companies[$company_id]|default:[]}
+                        {assign var=status_id value=$application.status|intval}
+                        <li class="js-prequal-participant" data-search="{$company.name|default:''|escape} {$company.inn|default:''|escape}">
+                            <a class="tender-participant-card" href="/cabinet/buyer/prequal/{$prequal.id|intval}/?application={$application.id|intval}#results">
+                                <div class="tender-participant-card__main">
+                                    <div class="tender-participant-card__head">
+                                        <span class="tender-participant-card__title">{$company.name|default:"Поставщик #`$company_id`"|escape}</span>
+                                    </div>
+                                    <div class="tender-participant-card__meta">
+                                        {if $company.inn|default:''}<span>ИНН {$company.inn|escape}</span>{/if}
+                                        {if $company.jur_address|default:''}<span>{$company.jur_address|escape}</span>{/if}
+                                        {if $company.phone|default:''}<span>{$company.phone|escape}</span>{/if}
+                                        {if $application.submitted_at|default:''}<span>Подана: {$application.submitted_at|date_format:'%d.%m.%Y, %H:%M'|escape}</span>{/if}
+                                    </div>
+                                </div>
+                                <div class="tender-participant-card__side">
+                                    <span class="tender-participant-card__status-wrap">
+                                        {if !empty($application_decisions[$application.id])}
+                                            {foreach $application_decisions[$application.id] as $decision_id => $present}
+                                                <span class="tender-participant-card__status">{$decision_types[$decision_id].name|default:'—'|escape}</span>
+                                            {/foreach}
+                                        {else}
+                                            <span class="tender-participant-card__status">{$application_statuses[$status_id].name|default:'—'|escape}</span>
+                                        {/if}
+                                    </span>
+                                </div>
+                            </a>
+                        </li>
+                    {/foreach}
+                </ul>
+            {else}
+                <div class="tender-participants__empty">
+                    <p class="tender-participants__empty-title">Заявок пока нет</p>
+                    <p class="des">Здесь появятся поставщики, подавшие заявки на предквалификацию.</p>
+                </div>
+            {/if}
+        </div>
+        <!-- карточка -->
+        <div class="tender-participants__detail-view tender-application js-prequal-participants-detail-view" hidden>
+            {include file="html/cabinet/partials/page-header.html" page_header_title="Заявка участника" page_header_level="h3" page_header_size="h4" page_header_title_class="" page_header_actions="" page_header_back_url="/cabinet/buyer/prequal/{$prequal.id|intval}/#results" page_header_back_label="К участникам"}
+            {foreach $applications as $application}
+                {assign var=company_id value=$application.supplier_company_id|intval}
+                {assign var=company value=$application_companies[$company_id]|default:[]}
+                <div class="js-prequal-application-detail" data-id="{$application.id|intval}" hidden>
+                            <!-- вкладки заявки -->
+                            <div class="js-prequal-application-tabs">
+                                {include file="html/cabinet/partials/tabs.html"
+                                    tabs=[['id'=>'company', 'label'=>'Сведения о компании', 'active'=>true], ['id'=>'documents', 'label'=>'Предметы и документы']]
+                                    tabs_aria="Разделы заявки участника"
+                                    tabs_size="small"
+                                    tabs_variant="segmented"
+                                    tabs_with_panels=false}
+                                <div class="js-prequal-application-panels tender-application__panels">
+
+                                    <!-- сведения о компании -->
+                                    <div class="js-prequal-application-panel is-active" data-tab="company" role="tabpanel">
+                                        <section class="detail-section">
+                                            <h3 class="detail-section__title">Сведения о компании</h3>
+                                            <div class="detail-fields">
+                                                <div class="detail-field">
+                                                    <div class="detail-field__label">Наименование компании</div>
+                                                    <div class="detail-field__value">{$company.name|default:'—'|escape}</div>
+                                                </div>
+                                                <div class="detail-field">
+                                                    <div class="detail-field__label">ИНН</div>
+                                                    <div class="detail-field__value">{$company.inn|default:'—'|escape}</div>
+                                                </div>
+                                                <div class="detail-field">
+                                                    <div class="detail-field__label">Телефон</div>
+                                                    <div class="detail-field__value">{$company.phone|default:'—'|escape}</div>
+                                                </div>
+                                                <div class="detail-field">
+                                                    <div class="detail-field__label">Юр. адрес</div>
+                                                    <div class="detail-field__value">{$company.jur_address|default:'—'|escape}</div>
+                                                </div>
+                                            </div>
+                                        </section>
+                                    </div>
+
+                                    <!-- предметы и документы -->
+                                    <div class="js-prequal-application-panel" data-tab="documents" role="tabpanel" hidden>
+                                        <div class="tender-notice tender-application__notice">
+                            <section class="detail-section">
+                                <h3 class="detail-section__title">Предметы квалификации</h3>
+                                <div class="table-scroll" tabindex="0" role="region" aria-label="Предметы квалификации">
+                                    <table class="base-table base-table--compact" aria-label="Предметы квалификации">
+                                        <colgroup><col class="tender-positions__number"><col><col><col><col><col></colgroup>
+                                        <thead><tr><th scope="col">Номер</th><th scope="col">Наименование</th><th scope="col">Количество</th><th scope="col">Ед.</th><th scope="col">Описание</th><th scope="col">Файл</th></tr></thead>
+                                        <tbody>
+                                    {if $application.id == $application_id}
+                                        {assign var=has_application_items value=false}
+                                        {assign var=application_item_number value=0}
+                                        {foreach $items as $item}
+                                            {assign var=item_id value=$item.id|intval}
+                                            {if !isset($application_items[$item_id])}{continue}{/if}
+                                            {assign var=has_application_items value=true}
+                                            {assign var=application_item_number value=$application_item_number+1}
+                                            <tr>
+                                                <td>{$application_item_number}</td>
+                                                <td>{$item.name|default:'Без названия'|escape}</td>
+                                                <td>{if isset($item.qty) && $item.qty !== ''}{$item.qty|number_format:4:',':' '|regex_replace:'/,?0+$/':''|escape}{else}—{/if}</td>
+                                                <td>{$item.unit|default:'—'|escape}</td>
+                                                <td>{$item.comment|default:'—'|escape|nl2br}</td>
+                                                <td>{if $item.file_link_id|default:0 && $item.filename|default:''}<a href="/api/buyer/prequal/{$prequal.id|intval}/file/{$item.file_link_id|intval}/" hx-boost="false">{$item.filename|escape}</a>{else}—{/if}</td>
+                                            </tr>
+                                        {/foreach}
+                                        {if !$has_application_items}<tr><td colspan="6" class="base-table__empty">Предметы квалификации не указаны.</td></tr>{/if}
+                                    {/if}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
+                            <section class="detail-section">
+                                {capture assign=prequal_document_actions}
+                                    {if $application.id == $application_id}
+                                        {assign var=has_application_files value=false}
+                                        {foreach $application_documents as $document}
+                                            {if $document.file_link_id|default:0}{assign var=has_application_files value=true}{/if}
+                                        {/foreach}
+                                        {if $has_application_files}
+                                            <a class="button secondary small" href="/api/buyer/prequal/{$prequal.id|intval}/applications/{$application.id|intval}/documents/download/" hx-boost="false">
+                                                <img src="{$wa_theme_url}img/icons/documents/download-all.svg" alt="">
+                                                Скачать все документы
+                                            </a>
+                                        {/if}
+                                    {/if}
+                                {/capture}
+                                <div class="detail-section__title">
+                                    {include file="html/cabinet/partials/page-header.html" page_header_title="Документы квалификации" page_header_level="h3" page_header_size="h4" page_header_title_class="" page_header_back_url="" page_header_actions=$prequal_document_actions}
+                                </div>
+                                <div class="table-scroll">
+                                    <table class="base-table base-table--compact">
+                                        <thead><tr><th>Требование</th><th>Документ</th><th>Статус</th></tr></thead>
+                                        <tbody>
+                                        {if $application.id == $application_id}
+                                            {assign var=has_requirements value=false}
+                                            {foreach $documents as $requirement}
+                                                {if $requirement.kind != $requirement_kind}{continue}{/if}
+                                                {assign var=has_requirements value=true}
+                                                {assign var=requirement_id value=$requirement.id|intval}
+                                                {assign var=document value=$application_documents[$requirement_id]|default:[]}
+                                                {assign var=document_status_id value=$document.status|default:0|intval}
+                                                <tr>
+                                                    <td>
+                                                        <div>{$requirement.name|default:'—'|escape}</div>
+                                                        <div class="base-table__hint">{if $requirement.is_required}Обязательный{else}Необязательный{/if}</div>
+                                                        {if $requirement.description|default:''}<div class="base-table__hint">{$requirement.description|escape|nl2br}</div>{/if}
+                                                    </td>
+                                                    <td>
+                                                        {if $document.file_link_id|default:0 && $document.file_name|default:''}<a href="/api/buyer/prequal/{$prequal.id|intval}/applications/{$application.id|intval}/documents/{$document.id|intval}/file/" hx-boost="false">{$document.file_name|escape}</a>{else}—{/if}
+                                                        {if $document.uploaded_at|default:''}<div class="base-table__hint">Загружен: {$document.uploaded_at|date_format:'%d.%m.%Y, %H:%M'|escape}</div>{/if}
+                                                        {if $document.provider_comment|default:''}<div class="base-table__hint">{$document.provider_comment|escape|nl2br}</div>{/if}
+                                                    </td>
+                                                    <td>{if $document}{$application_document_statuses[$document_status_id].name|default:'—'|escape}{else}Не приложен{/if}</td>
+                                                </tr>
+                                            {/foreach}
+                                            {if !$has_requirements}<tr><td colspan="3" class="base-table__empty">Документы не запрашивались.</td></tr>{/if}
+                                        {/if}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                </div>
+            {/foreach}
+        </div>
+    </div>
+    
+    <!-- правая панель заявки -->
+    <aside class="tender-page__aside" aria-label="Заявка участника">
+        {foreach $applications as $application}
+            {if $application.id == $application_id}
+                {assign var=company_id value=$application.supplier_company_id|intval}
+                {assign var=company value=$application_companies[$company_id]|default:[]}
+                <div class="tender-page__aside-content tender-side-panel">
+                    {if $application.id == $decidable_application_id}
+                        <!-- решение по заявке -->
+                        <div class="tender-side-panel__actions" data-decision-url="/api/buyer/prequal/{$prequal.id|intval}/applications/{$application.id|intval}/decision/">
+                            <button type="button" class="button primary js-prequal-approve">Согласовать</button>
+                            <button type="button" class="button secondary js-prequal-reject">Отклонить</button>
+                        </div>
+                        <template class="js-prequal-reject-form">
+                            <form>
+                                <p>Это решение применяется ко всем предметам заявки. Изменить его нельзя.</p>
+                                <div class="input-wrap">
+                                    <label for="prequal-reject-comment">Причина отклонения</label>
+                                    <textarea id="prequal-reject-comment" class="input" name="comment" rows="4" required></textarea>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="button secondary large modal-cancel">Отмена</button>
+                                    <button type="submit" class="button destruct large">Отклонить</button>
+                                </div>
+                            </form>
+                        </template>
+                    {/if}
+                    <!-- сведения о заявке -->
+                    <section class="tender-side-card">
+                        <div class="tender-side-card__head">
+                            <h3 class="tender-side-card__title">Заявка участника</h3>
+                        </div>
+                        <div class="tender-side-card__entry">
+                            {assign var=status_id value=$application.status|intval}
+                            <div class="tender-application-decision__head">
+                                <span class="tender-side-card__name">{$company.name|default:'—'|escape}</span>
+                                {if !empty($application_decisions[$application.id])}
+                                    {foreach $application_decisions[$application.id] as $decision_id => $present}
+                                        {include file="html/cabinet/partials/badge.html" badge_text=$decision_types[$decision_id].name|default:'—' badge_size='medium' badge_tone='neutral'}
+                                    {/foreach}
+                                {else}
+                                    {include file="html/cabinet/partials/badge.html" badge_text=$application_statuses[$status_id].name|default:'—' badge_size='medium' badge_tone='neutral'}
+                                {/if}
+                            </div>
+                            <time class="tender-side-card__date">Подано: {if $application.submitted_at|default:''}{$application.submitted_at|date_format:'%d.%m.%Y, %H:%M'|escape}{else}—{/if}</time>
+                        </div>
+                    </section>
+                </div>
+            {/if}
+        {/foreach}
+    </aside>
+</div>

@@ -97,37 +97,34 @@ class pb2bTenderService extends pb2bBaseService
         );
     }
 
-    public function getSupplierOverview(int $tender_id, pb2bCompany $company): array
+    /** Получает тендер, доступный поставщику, и обновляет статус приёма. */
+    public function getFromSupplier(int $tender_id, pb2bCompany $company): pb2bTender
     {
         $tender = $this->getTenderWithAssert($tender_id);
-        $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
-        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation)) {
+        $has_invitation = !empty($tender->data['is_private']) && $tender->hasInvitationFromSupplier((int) $company->id);
+        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation))  {
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
         $this->statusService->ensureReceptionOpen($tender);
+        if (!empty($tender->data['hide_initial_price'])) {
+            $tender = clone $tender;
+            $tender->setField('budget', null);
+        }
+        return $tender;
+    }
 
+    public function getSupplierOverview(int $tender_id, pb2bCompany $company): array
+    {
+        $tender = $this->getFromSupplier($tender_id, $company);
         $organizer = new pb2bCompany((int) $tender->data['organizer_company_id']);
-        $applications = (new pb2bTenderApplicationCollection(
-            'tender_id=' . (int) $tender->id . '&supplier_company_id=' . (int) $company->id
-        ))->getCollection(array('key' => false, 'limit' => 1));
-        $application = $applications[0] ?? null;
-        $admission_code = (string) ($application['admission_status'] ?? 'pending');
-        $items = $tender->getItems();
+        $application = $tender->getApplicationBySupplier((int) $company->id);
+        $admission_code = (string) ($application->data['admission_status'] ?? 'pending');
+        $items = $tender->getItems(!empty($tender->data['hide_initial_price']));
         $classifiers = $tender->getClassifiers();
         $documents = $tender->getDocuments();
         $procurement_documents = array_values(array_filter($documents, static function (array $document): bool {
             return $document['kind'] === 'tech_spec' && (int) $document['file_link_id'] > 0;
         }));
-        if (!empty($tender->data['hide_initial_price'])) {
-            $tender = clone $tender;
-            $tender->setField('budget', null);
-            foreach ($items as &$item) {
-                unset($item['max_price_no_vat']);
-            }
-            unset($item);
-        }
-
         return array(
             'tender' => $tender,
             'organizer' => $organizer->id ? $organizer : null,
@@ -769,12 +766,13 @@ class pb2bTenderService extends pb2bBaseService
     }
     // -----
     /**
-     * review_and_admission → evaluation → summarizing_results (или догон с evaluation).
+     * review_and_admission → evaluation → summarizing_results → итоговый статус.
      *
      * @throws waException
      */
-    private function transitionToSummarizingResults(
+    private function transitionAfterWinnerSelection(
         pb2bTender $tender,
+        pb2bTenderStatus $final_status,
         string $reason,
         ?waContact $actor
     ): void {
@@ -815,17 +813,25 @@ class pb2bTenderService extends pb2bBaseService
                 );
             }
 
-            return;
+            $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
         }
 
-        if ($status === pb2bTenderStatus::SUMMARIZING_RESULTS) {
-            return;
+        if ($status !== pb2bTenderStatus::SUMMARIZING_RESULTS) {
+            throw new waException(
+                'Подведение итогов недоступно из текущего статуса',
+                pb2bHttpStatus::CONFLICT
+            );
         }
 
-        throw new waException(
-            'Подведение итогов недоступно из текущего статуса',
-            pb2bHttpStatus::CONFLICT
-        );
+        $final_status_id = $final_status->id();
+        if ($final_status_id <= 0) throw new waException('Итоговый статус тендера не настроен', pb2bHttpStatus::BAD_REQUEST);
+        $result = $this->statusService->transition($tender, $final_status_id, $reason, $actor);
+        if (!empty($result['error'])) {
+            throw new waException(
+                (string) ($result['message'] ?? 'Ошибка смены статуса'),
+                (int) ($result['http_status'] ?? pb2bHttpStatus::BAD_REQUEST)
+            );
+        }
     }
 
     // -----
@@ -995,7 +1001,7 @@ class pb2bTenderService extends pb2bBaseService
     }
 
     /**
-     * Завершить выбор победителя: evaluation → summarizing_results + winner_selection_completed.
+     * Завершить выбор победителя и перейти к заключению договора.
      *
      * @return array<string, mixed>
      * @throws waException
@@ -1025,7 +1031,7 @@ class pb2bTenderService extends pb2bBaseService
         $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
 
         if ($completed) {
-            if ($status === pb2bTenderStatus::SUMMARIZING_RESULTS && !$finished_without) {
+            if (in_array($status, array(pb2bTenderStatus::SUMMARIZING_RESULTS, pb2bTenderStatus::CONTRACT_SIGNING), true) && !$finished_without) {
                 return $this->winnerCompletePayload($tender, $company_id, $apps);
             }
             throw new waException(
@@ -1043,7 +1049,7 @@ class pb2bTenderService extends pb2bBaseService
         $model = new pb2bTenderModel();
         $model->query('START TRANSACTION');
         try {
-            $this->transitionToSummarizingResults($tender, $reason_text, $actor);
+            $this->transitionAfterWinnerSelection($tender, pb2bTenderStatus::CONTRACT_SIGNING, $reason_text, $actor);
             $apps->markWinnerSelectionCompleted($tender_id, $company_id, false);
 
             $tender = new pb2bTender((int) $tender->id);
@@ -1097,7 +1103,7 @@ class pb2bTenderService extends pb2bBaseService
         $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
 
         if ($completed) {
-            if ($status === pb2bTenderStatus::SUMMARIZING_RESULTS && $finished_without) {
+            if (in_array($status, array(pb2bTenderStatus::SUMMARIZING_RESULTS, pb2bTenderStatus::ARCHIVED), true) && $finished_without) {
                 return $this->winnerCompletePayload($tender, $company_id, $apps);
             }
             throw new waException(
@@ -1111,8 +1117,9 @@ class pb2bTenderService extends pb2bBaseService
         try {
             $apps->applyFinishWithoutWinnerDraft($tender_id, $company_id, $reason);
             $tender = new pb2bTender((int) $tender->id);
-            $this->transitionToSummarizingResults(
+            $this->transitionAfterWinnerSelection(
                 $tender,
+                pb2bTenderStatus::ARCHIVED,
                 'Завершение без победителя: ' . $reason,
                 $actor
             );

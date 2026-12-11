@@ -813,7 +813,7 @@ return [
     ],
     'tender_application_status_transitions' => [
         'draft' => ['submitted', 'withdrawn'],
-        'submitted' => ['draft', 'withdrawn'],
+        'submitted' => ['withdrawn'],
         'withdrawn' => [],
     ],
     'tender_application_approval_statuses' => [

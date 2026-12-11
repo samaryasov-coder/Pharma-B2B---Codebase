@@ -1,5 +1,5 @@
 {if $tabs|@count}
-    <ul class="tabs{if $tabs_size|default:''} {$tabs_size|escape}{/if} js-tab-menu" role="tablist" aria-label="{$tabs_aria|default:'Разделы'|escape}">
+    <ul class="tabs{if $tabs_size|default:''} {$tabs_size|escape}{/if}{if $tabs_variant|default:'' == 'segmented'} tabs--segmented{/if} js-tab-menu" role="tablist" aria-label="{$tabs_aria|default:'Разделы'|escape}">
         {foreach $tabs as $tab}
             {assign var=_id value=$tab.id|default:''}
             {assign var=_active value=$tab.active|default:false}

@@ -1,0 +1,81 @@
+{* Hero «Ваше участие» после подачи — как ParticipationHeroBand в layout. *}
+{assign var=proposal_number value=$application.id|default:''}
+{assign var=submitted_at value=$application.data.submitted_at|default:''}
+{assign var=results_at value=$tender_data.opening_at|default:''}
+<section class="tender-participation-hero" aria-labelledby="tender-participation-hero-heading">
+    <div class="tender-participation-hero__top">
+        <div class="tender-participation-hero__info">
+            <p class="tender-participation-hero__eyebrow">Ваше участие</p>
+            <h2 id="tender-participation-hero-heading" class="tender-participation-hero__title">
+                Ваше предложение
+                {if $proposal_number}
+                    <span class="tender-participation-hero__number">№{$proposal_number|escape}</span>
+                {/if}
+            </h2>
+            <span class="badge badge--shared badge--small warning">{$participation.admission_status.name|escape}</span>
+            <p class="tender-participation-hero__lead">
+                {if $participation.admission_status.code == 'admitted'}Заявка допущена к участию.{elseif $participation.admission_status.code == 'rejected'}Организатор отклонил заявку.{else}Организатор рассматривает ваше предложение.{/if}
+            </p>
+            <p class="tender-participation-hero__meta">
+                {if $submitted_at}
+                    Отправлено {$submitted_at|date_format:"%d.%m.%Y, %H:%M"}
+                {else}
+                    Отправлено —
+                {/if}
+                {if $results_at}
+                · Вскрытие заявок {$results_at|date_format:"%d.%m.%Y, %H:%M"}
+                {/if}
+            </p>
+        </div>
+
+        <div class="tender-participation-hero__actions">
+            <a
+                class="button primary tender-participation-hero__cta js-supplier-aside-edit"
+                href="{$participation.url|escape}?step=proposal"
+                hx-boost="false"
+            >
+                Редактировать предложение
+            </a>
+            <button type="button" class="button destruct-light tender-participation-hero__outline js-supplier-aside-withdraw">
+                Отозвать предложение
+            </button>
+            <button
+                type="button"
+                class="button ghost tender-participation-hero__link js-supplier-ask-question"
+                data-tab="questions"
+            >
+                Задать вопрос
+            </button>
+            <p class="supplier-participate__error js-supplier-aside-msg" hidden></p>
+        </div>
+    </div>
+
+    <div class="tender-participation-hero__divider" aria-hidden="true"></div>
+
+    <ol class="tender-participation-hero__timeline" aria-label="Этапы рассмотрения предложения">
+        <li class="tender-participation-hero__step is-completed">
+            <span class="tender-participation-hero__dot" aria-hidden="true">
+                <svg width="8" height="6" viewBox="0 0 8 6" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M1 3L3 5L7 1" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
+            <span class="tender-participation-hero__step-label">Отправлено</span>
+            {if $submitted_at}
+                <span class="tender-participation-hero__step-sub">{$submitted_at|date_format:"%d.%m.%Y, %H:%M"}</span>
+            {/if}
+        </li>
+        <li class="tender-participation-hero__rail is-done" aria-hidden="true"></li>
+        <li class="tender-participation-hero__step is-current">
+            <span class="tender-participation-hero__dot" aria-hidden="true"></span>
+            <span class="tender-participation-hero__step-label">{$participation.admission_status.name|escape}</span>
+        </li>
+        <li class="tender-participation-hero__rail" aria-hidden="true"></li>
+        <li class="tender-participation-hero__step is-upcoming">
+            <span class="tender-participation-hero__dot" aria-hidden="true"></span>
+            <span class="tender-participation-hero__step-label">Решение</span>
+            {if $results_at}
+                <span class="tender-participation-hero__step-sub">До {$results_at|date_format:"%d.%m.%Y, %H:%M"}</span>
+            {/if}
+        </li>
+    </ol>
+</section>

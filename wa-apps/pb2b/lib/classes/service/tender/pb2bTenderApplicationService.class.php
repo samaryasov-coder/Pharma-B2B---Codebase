@@ -15,6 +15,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
         $this->fileStorageService = $fileStorageService ?? new pb2bFileStorageService();
     }
 
+    // Просмотр тендеров и заявки поставщиком
+
     /**
      * @return list<array{tender: array, application: ?array}>
      * @throws waException
@@ -71,14 +73,12 @@ class pb2bTenderApplicationService extends pb2bBaseService
         $company = $this->getSupplierCompanyWithAssert($company_id);
         $tender = $this->getTenderWithAssert($tender_id);
         $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
+            && $tender->hasInvitationFromSupplier((int) $company->id);
         if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation)) {
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
-        if ($sync_reception) {
-            $this->statusService->ensureReceptionOpen($tender);
-        }
-        $application = $this->findApplication((int) $tender->id, (int) $company->id);
+        if ($sync_reception) $this->statusService->ensureReceptionOpen($tender);
+        $application = $tender->getApplicationBySupplier((int) $company->id);
         if ($application) {
             if (!pb2bTenderApplicationPolicy::view($application, $company)) {
                 throw new waException('Заявка не доступна', pb2bHttpStatus::FORBIDDEN);
@@ -97,37 +97,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         );
     }
 
-    /**
-     * @return array{tender: array, application: array, gates: array}
-     * @throws waException
-     */
-    public function getOrCreateDraft(int $tender_id, int $company_id): array
-    {
-        $company = $this->getSupplierCompanyWithAssert($company_id);
-        $tender = $this->getTenderWithAssert($tender_id);
-        $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
-        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
-        $this->statusService->ensureReceptionOpen($tender);
-        $this->assertReceptionOpen($tender);
-        $this->assertBeforeDeadline($tender);
-
-        $application = $this->findApplication((int) $tender->id, (int) $company->id);
-        if ($application) {
-            if ($application->getStatusCode() === pb2bTenderApplication::STATUS_WITHDRAWN) {
-                throw new waException('Заявка отозвана', pb2bHttpStatus::CONFLICT);
-            }
-            if (!pb2bTenderApplicationPolicy::view($application, $company)) {
-                throw new waException('Заявка не доступна', pb2bHttpStatus::FORBIDDEN);
-            }
-        } else {
-            $application = $this->createDraft($tender, $company);
-        }
-
-        return $this->supplierApplicationPayload($tender, $application);
-    }
+    // Поэтапное создание и сохранение заявки
 
     /**
      * @param array<string, mixed> $payload
@@ -136,61 +106,263 @@ class pb2bTenderApplicationService extends pb2bBaseService
      */
     public function save(int $tender_id, int $company_id, array $payload): array
     {
-        foreach (array('items', 'criteria', 'documents') as $field) {
-            if (!array_key_exists($field, $payload)) continue;
-            if ($payload[$field] === '') $payload[$field] = array();
-            if (!is_array($payload[$field])) {
-                throw new waException('Ожидается список: ' . $field, pb2bHttpStatus::BAD_REQUEST);
+        $step = $payload['step'] ?? null;
+        $is_nonprice = $step === pb2bTenderParticipationStep::NON_PRICE->value;
+        if (!$is_nonprice && $step !== pb2bTenderParticipationStep::PROPOSAL->value) {
+            throw new waException('Неизвестный этап заявки', pb2bHttpStatus::BAD_REQUEST);
+        }
+
+        if ($is_nonprice) {
+            if (!array_key_exists('criteria', $payload)) throw new waException('Не переданы ответы на критерии', pb2bHttpStatus::BAD_REQUEST);
+            if ($payload['criteria'] === '') $payload['criteria'] = array();
+            if (!is_array($payload['criteria'])) throw new waException('Ожидается список критериев', pb2bHttpStatus::BAD_REQUEST);
+        } else {
+            foreach (array('items', 'documents') as $field) {
+                if (($payload[$field] ?? null) === '') $payload[$field] = array();
+                if (!isset($payload[$field]) || !is_array($payload[$field])) throw new waException('Не передан список: ' . $field, pb2bHttpStatus::BAD_REQUEST);
             }
         }
+
         $company = $this->getSupplierCompanyWithAssert($company_id);
-        $tender = $this->getTenderWithAssert($tender_id);
-        $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
-        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
+        $tender = $this->getTenderAcceptingApplication($tender_id, $company);
+        $criteria = $is_nonprice ? $tender->getCriteria() : array();
+
         $model = new pb2bTenderApplicationModel();
         $model->query('START TRANSACTION');
         try {
-            $this->statusService->ensureReceptionOpen($tender);
-            $this->assertReceptionOpen($tender);
-            $this->assertBeforeDeadline($tender);
-            $application = $this->findApplication((int) $tender->id, (int) $company->id)
-                ?? $this->createDraft($tender, $company);
-            if (!pb2bTenderApplicationPolicy::update($application, $company)) {
-                throw new waException('Заявка не доступна', pb2bHttpStatus::FORBIDDEN);
+            $application = $tender->getApplicationBySupplier((int) $company->id);
+            if (!$application && !$is_nonprice && $tender->getCriteria()) {
+                throw new waException('Сначала заполните неценовые критерии', pb2bHttpStatus::CONFLICT);
             }
-            if (!$application->canEdit($tender)) {
-                throw new waException('Заявку нельзя изменить в текущем состоянии', pb2bHttpStatus::CONFLICT);
-            }
-            if ($application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED) {
-                $result = $application->applyRevertToDraft();
-                if (!empty($result['error'])) {
-                    throw new waException((string) ($result['message'] ?? 'Не удалось вернуть заявку в черновик'), pb2bHttpStatus::CONFLICT);
+            if (!$application) $application = $this->createDraft($tender, $company);
+            if (!pb2bTenderApplicationPolicy::update($application, $company)) throw new waException('Заявка не доступна', pb2bHttpStatus::FORBIDDEN);
+
+            if ($is_nonprice) {
+                if (!$application->canEdit($tender)) throw new waException('Заявку нельзя изменить в текущем состоянии', pb2bHttpStatus::CONFLICT);
+                $this->assertApplicationFileLinks($application, array_column($payload['criteria'], 'file_link_id'));
+                $this->saveCriterionAnswers($application, $criteria, $payload['criteria']);
+                if (!$this->mandatoryCriteriaAnswered($application, $criteria, $application->getCriteria())) {
+                    throw new waException('Заполните обязательные неценовые критерии', pb2bHttpStatus::BAD_REQUEST);
+                }
+                $saved = $application->markNonPriceDone();
+                if (!empty($saved['error'])) throw new waException((string) ($saved['message'] ?? 'Не удалось сохранить заявку'), pb2bHttpStatus::BAD_REQUEST);
+            } else {
+                if (!$application->canEdit($tender) || !$this->canAccessProposal($application, $tender)) {
+                    throw new waException('Подача предложения недоступна', pb2bHttpStatus::CONFLICT);
+                }
+                $this->saveItems($application, $tender, $payload['items']);
+                $this->saveDocuments($application, $tender, $payload['documents']);
+                if ($application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED) {
+                    $this->assertPricesComplete($application, $tender);
+                    $this->assertRequiredDocuments($application, $tender);
                 }
             }
-            if (array_key_exists('items', $payload) && !$this->canAccessProposal($application, $tender)) {
-                throw new waException('Ценовое предложение откроется после прохождения обязательных проверок', pb2bHttpStatus::CONFLICT);
-            }
-            if (array_key_exists('items', $payload)) $this->saveItems($application, $tender, $payload['items']);
-            if (array_key_exists('criteria', $payload)) $this->saveCriteria($application, $tender, $payload['criteria']);
-            if (array_key_exists('documents', $payload)) $this->saveDocuments($application, $tender, $payload['documents']);
 
-            $data = $application->data;
-            $data['nonprice_done'] = $this->mandatoryCriteriaAnswered($application, $tender->getCriteria()) ? 1 : 0;
-            $saved = $application->save($data);
-            if (!empty($saved['error'])) {
-                throw new waException((string) ($saved['message'] ?? 'Не удалось сохранить заявку'), pb2bHttpStatus::BAD_REQUEST);
-            }
             $result = $this->supplierApplicationPayload($tender, $application);
             $model->query('COMMIT');
-
-            return $result;
         } catch (Throwable $e) {
             $model->query('ROLLBACK');
             throw $e;
         }
+
+        return $result;
+    }
+
+    private function saveCriterionAnswers(pb2bTenderApplication $application, array $criteria, array $rows): void
+    {
+        $criteria_by_id = array_column($criteria, null, 'id');
+        $remaining = array_column($application->getCriteria(), 'id', 'criterion_id');
+        $seen = array();
+        foreach ($rows as $row) {
+            if (!is_array($row)) throw new waException('Некорректные данные заявки', pb2bHttpStatus::BAD_REQUEST);
+
+            $criterion_id = (int) ($row['criterion_id'] ?? $row['id'] ?? 0);
+            if (!isset($criteria_by_id[$criterion_id]) || isset($seen[$criterion_id])) {
+                throw new waException('Неизвестный или повторный критерий', pb2bHttpStatus::BAD_REQUEST);
+            }
+
+            $type = (string) ($criteria_by_id[$criterion_id]['type'] ?? '');
+            $value = trim((string) ($row['value'] ?? ''));
+            if ($type === 'date' && $value !== '') {
+                list($valid_date, $normalized_date) = pb2bWaproHelper::normalizeDatetimeValueForMysql($value);
+                if (!$valid_date || $normalized_date !== $value . ' 00:00:00') {
+                    throw new waException('Укажите дату в формате ГГГГ-ММ-ДД', pb2bHttpStatus::BAD_REQUEST);
+                }
+            }
+
+            $answer_id = $remaining[$criterion_id] ?? null;
+            $answer = new pb2bTenderApplicationCriterion($answer_id === null ? null : (int) $answer_id);
+            $saved = $answer->save(array(
+                'application_id' => (int) $application->id,
+                'criterion_id' => $criterion_id,
+                'value' => in_array($type, array('text', 'date'), true) ? $value : null,
+                'file_link_id' => $type === 'file' ? ($row['file_link_id'] ?? null) : null,
+                'confirmed' => $type === 'confirmation' && !empty($row['confirmed']) ? 1 : 0,
+            ));
+            if (!empty($saved['error'])) {
+                throw new waException((string) ($saved['message'] ?? 'Не удалось сохранить ответ на критерий'), pb2bHttpStatus::BAD_REQUEST);
+            }
+            $seen[$criterion_id] = true;
+            unset($remaining[$criterion_id]);
+        }
+
+        foreach ($remaining as $answer_id) {
+            $deleted = (new pb2bTenderApplicationCriterion((int) $answer_id))->delete();
+            if (!empty($deleted['error'])) {
+                throw new waException((string) ($deleted['message'] ?? 'Не удалось удалить ответ на критерий'), pb2bHttpStatus::BAD_REQUEST);
+            }
+        }
+    }
+
+    public function canAccessProposal(?pb2bTenderApplication $application, pb2bTender $tender): bool
+    {
+        if (!$application) return false;
+        $criteria = $tender->getCriteria();
+        return (!$criteria || !empty($application->data['nonprice_done'])) && $this->mandatoryCriteriaAnswered($application, $criteria, $application->getCriteria());
+    }
+
+    public function getParticipationSteps(pb2bTender $tender): array
+    {
+        $steps = array();
+        if ($tender->getCriteria()) $steps[] = pb2bTenderParticipationStep::NON_PRICE;
+        $steps[] = pb2bTenderParticipationStep::PROPOSAL;
+        return $steps;
+    }
+
+    public function getCurrentParticipationStep(array $steps, ?pb2bTenderApplication $application, pb2bTender $tender, string $requested_step = ''): pb2bTenderParticipationStep
+    {
+        $next_step = in_array(pb2bTenderParticipationStep::NON_PRICE, $steps, true)
+            && !$this->canAccessProposal($application, $tender)
+                ? pb2bTenderParticipationStep::NON_PRICE
+                : pb2bTenderParticipationStep::PROPOSAL;
+        $requested = pb2bTenderParticipationStep::tryFrom($requested_step);
+        if (!$requested || !in_array($requested, $steps, true)) return $next_step;
+        if ($requested === pb2bTenderParticipationStep::PROPOSAL && $next_step !== $requested) return $next_step;
+        return $requested;
+    }
+
+    private function createDraft(pb2bTender $tender, pb2bCompany $company): pb2bTenderApplication
+    {
+        $has_any_criteria = (bool) $tender->getCriteria();
+        $tender_row = $tender->data;
+        $approval_required = !empty($tender_row['approval_required']);
+        $qualification_required = (int) ($tender_row['past_prequal_tender_id'] ?? 0) > 0;
+        $application = new pb2bTenderApplication();
+        $save = $application->save(array(
+            'tender_id' => (int) $tender->id,
+            'supplier_company_id' => (int) $company->id,
+            'status' => pb2bTenderApplication::STATUS_DRAFT,
+            'nonprice_done' => $has_any_criteria ? 0 : 1,
+            'approval_status' => $approval_required ? 'pending' : 'not_required',
+            'qualification_status' => $qualification_required ? 'pending' : 'not_required',
+            'admission_status' => 'pending',
+        ));
+        if (!empty($save['error']) || !(int) $application->id) {
+            throw new waException(
+                (string) ($save['message'] ?? 'Не удалось создать заявку'),
+                pb2bHttpStatus::BAD_REQUEST
+            );
+        }
+
+        return $application;
+    }
+
+    /**
+     * @return array{
+     *   proposal: bool,
+     *   nonprice_present: bool,
+     *   nonprice_done: bool,
+     *   approval_ok: bool,
+     *   qualification_ok: bool,
+     *   approval_status: string,
+     *   qualification_status: string
+     * }
+     */
+    private function gatePayload(?pb2bTenderApplication $application, pb2bTender $tender): array
+    {
+        $row = $application ? $application->data : array();
+        $tender_row = $tender->data;
+        $criteria = $tender->getCriteria();
+        $has_mandatory = false;
+        foreach ($criteria as $criterion) {
+            if (!empty($criterion['is_mandatory'])) {
+                $has_mandatory = true;
+                break;
+            }
+        }
+        $approval_required = !empty($tender_row['approval_required']);
+        $approval_code = (string) ($row['approval_status'] ?? ($approval_required ? 'pending' : 'not_required'));
+        $qualification_code = (string) ($row['qualification_status'] ?? 'not_required');
+        $nonprice_done = $application && ($has_mandatory
+            ? $this->mandatoryCriteriaAnswered($application, $criteria, $application->getCriteria())
+            : !empty($row['nonprice_done']));
+        $nonprice_ok = !$has_mandatory || $nonprice_done;
+        if ($approval_code === '' && !$approval_required) {
+            $approval_code = 'not_required';
+        }
+        if ($qualification_code === '') {
+            $qualification_code = 'not_required';
+        }
+
+        $approval_ok = !$approval_required || in_array($approval_code, array('approved', 'not_required'), true);
+
+        return array(
+            'proposal' => $nonprice_ok && $approval_ok,
+            'nonprice_present' => (bool) $criteria,
+            'nonprice_done' => !$criteria || $nonprice_done,
+            'nonprice_required' => $has_mandatory,
+            'approval_ok' => $approval_ok,
+            'approval_required' => $approval_required,
+            'qualification_ok' => in_array($qualification_code, array('passed', 'not_required'), true),
+            'qualification_required' => $qualification_code !== 'not_required',
+            'approval_status' => $approval_code,
+            'qualification_status' => $qualification_code,
+        );
+    }
+
+    private function mandatoryCriteriaAnswered(pb2bTenderApplication $application, array $criteria, array $answers): bool
+    {
+        $answers = array_column($answers, null, 'criterion_id');
+        $file_ids = array_values(array_filter(array_column($answers, 'file_link_id')));
+        $links = $file_ids ? (new pb2bFileLinkCollection())->getByIds($file_ids) : array();
+        foreach ($criteria as $criterion) {
+            if (empty($criterion['is_mandatory'])) {
+                continue;
+            }
+            $answer = $answers[(int) $criterion['id']] ?? null;
+            if (!$answer) {
+                return false;
+            }
+            $type = (string) ($criterion['type'] ?? '');
+            $value = trim((string) ($answer['value'] ?? ''));
+            if ($type === 'text' && $value === '') {
+                return false;
+            }
+            if ($type === 'date') {
+                list($valid_date, $normalized_date) = pb2bWaproHelper::normalizeDatetimeValueForMysql($value);
+                if (!$valid_date || $normalized_date !== $value . ' 00:00:00') return false;
+            }
+            if ($type === 'confirmation' && empty($answer['confirmed'])) {
+                return false;
+            }
+            if ($type === 'file') {
+                $link = $links[(int) ($answer['file_link_id'] ?? 0)] ?? null;
+                if (!$link || empty($link['stored_file_id'])
+                    || (int) $link['owner_company_id'] !== (int) $application->data['supplier_company_id']) {
+                    return false;
+                }
+                $extra = json_decode((string) ($link['extra'] ?? ''), true);
+                if (($extra['purpose'] ?? '') === 'tender_application_upload'
+                    && (int) ($extra['tender_id'] ?? 0) !== (int) $application->data['tender_id']) {
+                    return false;
+                }
+                if (!pb2bStorage::disk($link['storage_disk'])->exists($link['storage_path'])) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -200,17 +372,9 @@ class pb2bTenderApplicationService extends pb2bBaseService
     public function submit(int $tender_id, int $company_id): array
     {
         $company = $this->getSupplierCompanyWithAssert($company_id);
-        $tender = $this->getTenderWithAssert($tender_id);
-        $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
-        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
-        $this->statusService->ensureReceptionOpen($tender);
-        $this->assertReceptionOpen($tender);
-        $this->assertBeforeDeadline($tender);
+        $tender = $this->getTenderAcceptingApplication($tender_id, $company);
 
-        $application = $this->findApplication((int) $tender->id, (int) $company->id);
+        $application = $tender->getApplicationBySupplier((int) $company->id);
         if (!$application) {
             throw new waException('Сначала сохраните заявку', pb2bHttpStatus::CONFLICT);
         }
@@ -245,17 +409,9 @@ class pb2bTenderApplicationService extends pb2bBaseService
     public function withdraw(int $tender_id, int $company_id): array
     {
         $company = $this->getSupplierCompanyWithAssert($company_id);
-        $tender = $this->getTenderWithAssert($tender_id);
-        $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
-        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
-        $this->statusService->ensureReceptionOpen($tender);
-        $this->assertReceptionOpen($tender);
-        $this->assertBeforeDeadline($tender);
+        $tender = $this->getTenderAcceptingApplication($tender_id, $company);
 
-        $application = $this->findApplication((int) $tender->id, (int) $company->id);
+        $application = $tender->getApplicationBySupplier((int) $company->id);
         if (!$application) {
             throw new waException('Заявка не найдена', pb2bHttpStatus::NOT_FOUND);
         }
@@ -277,6 +433,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
         return $this->supplierApplicationPayload($tender, $application);
     }
 
+    // Файлы заявки
+
     /**
      * @return array{file_link_id: int, filename: string, size: int, ext: string}
      * @throws waException
@@ -284,16 +442,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
     public function uploadFile(int $tender_id, int $company_id, waRequestFile $upload_file): array
     {
         $company = $this->getSupplierCompanyWithAssert($company_id);
-        $tender = $this->getTenderWithAssert($tender_id);
-        $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
-        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
-        $this->statusService->ensureReceptionOpen($tender);
-        $this->assertReceptionOpen($tender);
-        $this->assertBeforeDeadline($tender);
-        $application = $this->findApplication((int) $tender->id, (int) $company->id);
+        $tender = $this->getTenderAcceptingApplication($tender_id, $company);
+        $application = $tender->getApplicationBySupplier((int) $company->id);
         if ($application && (!pb2bTenderApplicationPolicy::update($application, $company) || !$application->canEdit($tender))) {
             throw new waException('Заявку нельзя изменить в текущем состоянии', pb2bHttpStatus::CONFLICT);
         }
@@ -366,6 +516,28 @@ class pb2bTenderApplicationService extends pb2bBaseService
         throw new waException('Документ заявки не найден', pb2bHttpStatus::NOT_FOUND);
     }
 
+    public function downloadDocumentFileForSupplier(
+        int $tender_id,
+        int $application_id,
+        int $document_id,
+        pb2bCompany $company
+    ): void {
+        $application = $this->getApplicationWithAssert($application_id);
+        if ((int) $application->data['tender_id'] !== $tender_id
+            || !pb2bTenderApplicationPolicy::view($application, $company)) {
+            throw new waException('Документ заявки не найден', pb2bHttpStatus::NOT_FOUND);
+        }
+
+        $document = (new pb2bTenderApplicationDocumentModel())->getByField(array(
+            'id' => $document_id,
+            'application_id' => (int) $application->id,
+        ));
+        if (!$document || empty($document['file_link_id'])) {
+            throw new waException('Документ заявки не найден', pb2bHttpStatus::NOT_FOUND);
+        }
+        $this->sendApplicationFile($application, (int) $document['file_link_id']);
+    }
+
     private function sendCriterionFile(pb2bTenderApplication $application, int $criterion_id): void
     {
         $tender_id = (int) ($application->data['tender_id'] ?? 0);
@@ -376,7 +548,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
                 break;
             }
         }
-        if (!$criterion || $this->criterionAnswerType($criterion) !== 'file') {
+        if (!$criterion || (string) ($criterion['type'] ?? '') !== 'file') {
             throw new waException('Файл критерия не найден', pb2bHttpStatus::NOT_FOUND);
         }
         $answers = array_column($application->getCriteria(), null, 'criterion_id');
@@ -399,36 +571,26 @@ class pb2bTenderApplicationService extends pb2bBaseService
         waFiles::readFile($path, $file_link->data['filename']);
     }
 
+    // Рассмотрение заявок покупателем
+
     /**
      * @return array{tender: array, applications: list<array>}
      * @throws waException
      */
-    public function getForBuyer(int $tender_id, int $company_id, int $application_id = 0): array
+    public function getForBuyer(int $tender_id, int $company_id): array
     {
         $company = $this->getBuyerCompanyWithAssert($company_id);
-        $tender = $this->getTenderWithAssert($tender_id);
-        if (!pb2bTenderPolicy::view($tender, $company)) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
-        $this->statusService->ensureReceptionOpen($tender);
+        $tender = (new pb2bTenderService($this->statusService))->getTenderFromBuyer($tender_id, $company);
 
         $include_prices = pb2bTenderStatus::isBuyerPriceVisible((pb2bTenderStatus::tryFromId((int) $tender->data['status'])?->value ?? ''));
-        $collection = new pb2bTenderApplicationCollection('tender_id=' . (int) $tender->id
-            . ($application_id > 0 ? '&id=' . $application_id : ''));
+        $collection = new pb2bTenderApplicationCollection('tender_id=' . (int) $tender->id);
         $rows = $collection->getCollection(array('includes' => array('counts', 'supplier')));
-        if ($application_id > 0 && !$rows) {
-            throw new waException('Заявка не найдена', pb2bHttpStatus::NOT_FOUND);
-        }
         $applications = array();
         foreach ($rows as $row) {
             $application = new pb2bTenderApplication((int) $row['id']);
             $application_prices_visible = $include_prices
                 && $application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED;
-            $payload = $this->serializeApplication($application, $application_prices_visible, $application_id > 0, true, $row);
-            if ($application_id > 0) {
-                $payload = $this->enrichBuyerApplicationDetail($payload, $tender, $application);
-            }
-            $applications[] = $payload;
+            $applications[] = $this->serializeApplication($application, $application_prices_visible, false, true, $row);
         }
 
         $counts_by_tender = (new pb2bTenderApplicationCollection())->applicationCountsByTenderIds(array((int) $tender->id));
@@ -436,16 +598,22 @@ class pb2bTenderApplicationService extends pb2bBaseService
         $tender_payload = pb2bTenderResource::make($tender)->additional($counts)->resolve();
         $tender_payload['participants_count'] = array_sum($counts);
         $tender_payload['proposals_count'] = $counts[pb2bTenderApplication::STATUS_SUBMITTED];
-        $payload = array(
+        return array(
             'tender' => $tender_payload,
             'applications' => $applications,
             'prices_visible' => $include_prices ? 1 : 0,
         );
-        if ($application_id > 0) {
-            $payload['application'] = $applications[0];
+    }
+
+
+    public function getApplicationForTender(int $application_id, pb2bTender $tender): pb2bTenderApplication
+    {
+        $application = $this->getApplicationWithAssert($application_id);
+        if ((int) $application->data['tender_id'] !== (int) $tender->id) {
+            throw new waException('Заявка не найдена', pb2bHttpStatus::NOT_FOUND);
         }
 
-        return $payload;
+        return $application;
     }
 
     /**
@@ -472,14 +640,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
 
-        $application = $this->getApplicationWithAssert($application_id);
+        $application = $this->getApplicationForTender($application_id, $tender);
         $row = $application->data;
-        if ((int) ($row['tender_id'] ?? 0) !== (int) $tender->id) {
-            throw new waException('Заявка не найдена', pb2bHttpStatus::NOT_FOUND);
-        }
-        if (!pb2bTenderApplicationPolicy::decideAsBuyer($application, $company)) {
-            throw new waException('Заявка не доступна', pb2bHttpStatus::FORBIDDEN);
-        }
         $approval_status = $this->optionalDecisionCode($payload, 'approval_status');
         $qualification_status = $this->optionalDecisionCode($payload, 'qualification_status');
         $admission_status = $this->optionalDecisionCode($payload, 'admission_status');
@@ -507,7 +669,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
                     pb2bHttpStatus::CONFLICT
                 );
             }
-            if (!$this->mandatoryCriteriaAnswered($application, $tender->getCriteria())) {
+            if (!$this->mandatoryCriteriaAnswered($application, $tender->getCriteria(), $application->getCriteria())) {
                 throw new waException(
                     'Сначала поставщик должен заполнить обязательные неценовые критерии',
                     pb2bHttpStatus::CONFLICT
@@ -561,8 +723,21 @@ class pb2bTenderApplicationService extends pb2bBaseService
             }
         }
 
-        return $this->getForBuyer($tender_id, $company_id, $application_id);
+        $this->statusService->ensureReceptionOpen($tender);
+        $prices_visible = pb2bTenderStatus::isBuyerPriceVisible(pb2bTenderStatus::tryFromId((int) $tender->data['status'])?->value ?? '');
+        return array(
+            'tender' => pb2bTenderResource::make($tender)->resolve(),
+            'application' => $this->serializeApplication(
+                $application,
+                $prices_visible && $application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED,
+                true,
+                true
+            ),
+            'prices_visible' => (int) $prices_visible,
+        );
     }
+
+    // Ранжирование и выбор победителя
 
     /**
      * Сравнение КП для организатора после вскрытия (на лету, без persist ранга).
@@ -619,7 +794,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         }
 
         $candidates = array();
-        foreach ($this->eligibleApplicationsForBuyer($tender, $company) as $eligible) {
+        foreach ($this->eligibleApplicationsForBuyer($tender) as $eligible) {
             $built = $this->buildRankingCandidate(
                 $eligible['application'],
                 $eligible['row'],
@@ -652,7 +827,9 @@ class pb2bTenderApplicationService extends pb2bBaseService
         }
         unset($candidate);
 
-        usort($candidates, array($this, 'compareRankingByTotal'));
+        usort($candidates, fn(array $a, array $b): int =>
+            ($a['total'] <=> $b['total']) ?: $this->compareRankingTieBreak($a, $b)
+        );
         $this->assignCompetitionRanks($candidates, 'total', 'rank');
 
         if ($itemized) {
@@ -663,8 +840,6 @@ class pb2bTenderApplicationService extends pb2bBaseService
             }
             unset($candidate);
         }
-
-        usort($candidates, array($this, 'compareRankingByRank'));
 
         return array(
             'tender_id' => (int) $tender->id,
@@ -718,7 +893,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
             throw new waException('Не указана заявка', pb2bHttpStatus::BAD_REQUEST);
         }
         $application = $this->getApplicationWithAssert($application_id);
-        if (!$this->isEligibleForWinnerSelection($application, $company, (int) $tender->id)) {
+        if (!$this->isEligibleForWinnerSelection($application, (int) $tender->id)) {
             throw new waException('Заявка не участвует в выборе победителя', pb2bHttpStatus::CONFLICT);
         }
 
@@ -820,7 +995,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         }
 
         $eligible_by_id = array();
-        foreach ($this->eligibleApplicationsForBuyer($tender, $company) as $eligible) {
+        foreach ($this->eligibleApplicationsForBuyer($tender) as $eligible) {
             $aid = (int) $eligible['application']->id;
             $eligible_by_id[$aid] = $eligible['application'];
         }
@@ -965,7 +1140,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
     }
 
     /**
-     * После перехода в summarizing_results: зафиксировать completed.
+     * Зафиксировать completed после подведения итогов.
      *
      * @throws waException
      */
@@ -994,200 +1169,15 @@ class pb2bTenderApplicationService extends pb2bBaseService
         ));
     }
 
-    public function canAccessProposal(?pb2bTenderApplication $application, pb2bTender $tender): bool
-    {
-        return $this->gatePayload($application, $tender)['proposal'];
-    }
 
-    /**
-     * Stepper участия: состояния шагов и next_required — только по гейтам Service.
-     * JS не пересчитывает правила, только рисует и ходит по URL.
-     *
-     * @return array{
-     *   gates: array,
-     *   next_required_step: string,
-     *   current_step: string,
-     *   requested_step: string,
-     *   redirected: bool,
-     *   stages: list<array{id: string, label: string, state: string, accessible: bool}>,
-     *   approval_status: string,
-     *   qualification_status: string
-     * }
-     */
-    public function resolveParticipationFlow(
-        ?pb2bTenderApplication $application,
-        pb2bTender $tender,
-        string $requested_step = ''
-    ): array {
-        $gates = $this->gatePayload($application, $tender);
-        $approval_status = (string) ($gates['approval_status'] ?? 'not_required');
-        $qualification_status = (string) ($gates['qualification_status'] ?? 'not_required');
 
-        $next = $this->nextRequiredParticipationStep($gates);
-        $requested = pb2bTenderParticipationStep::tryParse($requested_step);
-        $requested_step = $requested ? $requested->value : '';
 
-        $approval_needed = !empty($gates['approval_required']) && $approval_status !== 'not_required';
-        $qualification_needed = !empty($gates['qualification_required'])
-            && $qualification_status !== 'not_required';
 
-        $accessible = array(
-            pb2bTenderParticipationStep::NON_PRICE->value => !empty($gates['nonprice_present']),
-            pb2bTenderParticipationStep::APPROVAL->value => (
-                empty($gates['nonprice_required']) || !empty($gates['nonprice_done'])
-            ) && $approval_needed,
-            pb2bTenderParticipationStep::QUALIFICATION->value => (
-                empty($gates['nonprice_required']) || !empty($gates['nonprice_done'])
-            ) && $qualification_needed,
-            pb2bTenderParticipationStep::PROPOSAL->value => !empty($gates['proposal']),
-        );
 
-        $redirected = false;
-        if ($requested_step === '') {
-            $current = $next;
-        } elseif (empty($accessible[$requested_step])) {
-            $current = $next;
-            $redirected = true;
-        } else {
-            $current = $requested_step;
-        }
 
-        // Пропущенные (не требуются) этапы не показываем в степпере.
-        $stages = array();
-        foreach (pb2bTenderParticipationStep::ordered() as $step) {
-            $id = $step->value;
-            $state = $this->participationStageState(
-                $id,
-                $gates,
-                $approval_status,
-                $qualification_status,
-                $current
-            );
-            if ($state === 'skipped') {
-                continue;
-            }
-            $stages[] = array(
-                'id' => $id,
-                'label' => $step->name(),
-                'state' => $state,
-                'accessible' => !empty($accessible[$id]),
-            );
-        }
 
-        return array(
-            'gates' => $gates,
-            'next_required_step' => $next,
-            'current_step' => $current,
-            'requested_step' => $requested_step,
-            'redirected' => $redirected,
-            'stages' => $stages,
-            'approval_status' => $approval_status,
-            'qualification_status' => $qualification_status,
-        );
-    }
 
-    /**
-     * @param array{nonprice_done?: bool, approval_ok?: bool, qualification_ok?: bool, proposal?: bool} $gates
-     */
-    private function nextRequiredParticipationStep(array $gates): string
-    {
-        if (!empty($gates['nonprice_present'])
-            && !empty($gates['nonprice_required'])
-            && empty($gates['nonprice_done'])
-        ) {
-            return pb2bTenderParticipationStep::NON_PRICE->value;
-        }
-        if (empty($gates['approval_ok'])) {
-            return pb2bTenderParticipationStep::APPROVAL->value;
-        }
-        if (empty($gates['qualification_ok'])) {
-            return pb2bTenderParticipationStep::QUALIFICATION->value;
-        }
-
-        return pb2bTenderParticipationStep::PROPOSAL->value;
-    }
-
-    /**
-     * @param array{
-     *   nonprice_present?: bool,
-     *   nonprice_done?: bool,
-     *   nonprice_required?: bool,
-     *   approval_ok?: bool,
-     *   approval_required?: bool,
-     *   qualification_ok?: bool,
-     *   qualification_required?: bool,
-     *   proposal?: bool
-     * } $gates
-     */
-    private function participationStageState(
-        string $id,
-        array $gates,
-        string $approval_status,
-        string $qualification_status,
-        string $current
-    ): string {
-        if ($id === pb2bTenderParticipationStep::NON_PRICE->value) {
-            if (empty($gates['nonprice_present'])) {
-                return 'skipped';
-            }
-            // Необязательный шаг отображается, но не блокирует следующие этапы.
-            // После сохранения ответов он становится completed.
-            if (!empty($gates['nonprice_done'])) {
-                return $current === pb2bTenderParticipationStep::NON_PRICE->value
-                    ? 'active'
-                    : 'completed';
-            }
-
-            return $current === pb2bTenderParticipationStep::NON_PRICE->value ? 'active' : 'available';
-        }
-
-        if ($id === pb2bTenderParticipationStep::APPROVAL->value) {
-            if (empty($gates['nonprice_done']) && !empty($gates['nonprice_required'])) {
-                return 'locked';
-            }
-            if (empty($gates['approval_required']) || $approval_status === 'not_required') {
-                return 'skipped';
-            }
-            if ($approval_status === 'approved') {
-                return 'completed';
-            }
-            if ($approval_status === 'pending') {
-                return $current === pb2bTenderParticipationStep::APPROVAL->value ? 'active' : 'waiting';
-            }
-            if ($approval_status === 'rejected') {
-                return 'blocked';
-            }
-
-            return $current === pb2bTenderParticipationStep::APPROVAL->value ? 'active' : 'available';
-        }
-
-        if ($id === pb2bTenderParticipationStep::QUALIFICATION->value) {
-            if (empty($gates['nonprice_done']) && !empty($gates['nonprice_required'])) {
-                return 'locked';
-            }
-            if (empty($gates['qualification_required']) || $qualification_status === 'not_required') {
-                return 'skipped';
-            }
-            if ($qualification_status === 'passed') {
-                return 'completed';
-            }
-            if ($qualification_status === 'pending') {
-                return $current === pb2bTenderParticipationStep::QUALIFICATION->value ? 'active' : 'waiting';
-            }
-            if ($qualification_status === 'failed') {
-                return 'blocked';
-            }
-
-            return $current === pb2bTenderParticipationStep::QUALIFICATION->value ? 'active' : 'available';
-        }
-
-        // proposal
-        if (empty($gates['proposal'])) {
-            return 'locked';
-        }
-
-        return $current === pb2bTenderParticipationStep::PROPOSAL->value ? 'active' : 'available';
-    }
+    // Общие загрузчики и проверки
 
     private function getSupplierCompanyWithAssert(int $company_id): pb2bCompany
     {
@@ -1232,6 +1222,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
         return $application;
     }
+
+    // Решения по заявке
 
     /**
      * @param array<string, mixed> $payload
@@ -1356,38 +1348,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
         return true;
     }
 
-    /**
-     * @return array{
-     *   approval: array{can_decide: int},
-     *   qualification: array{can_decide: int},
-     *   admission: array{can_decide: int}
-     * }
-     */
-    private function buyerGateActions(pb2bTenderApplication $application, pb2bTender $tender): array
-    {
-        $row = $application->data;
-        $draft = $application->getStatusCode() === pb2bTenderApplication::STATUS_DRAFT
-            && pb2bTenderStatus::tryFromId((int) $tender->data['status']) === pb2bTenderStatus::ACCEPTING_APPLICATIONS
-            && !$tender->isReceptionDeadlinePassed();
-        $submitted = $application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED;
-        $approval_required = !empty($tender->data['approval_required']);
-        $nonprice_ready = $this->mandatoryCriteriaAnswered($application, $tender->getCriteria());
-        $approval = trim((string) ($row['approval_status'] ?? ''));
-        $qualification = trim((string) ($row['qualification_status'] ?? ''));
-        $admission = trim((string) ($row['admission_status'] ?? ''));
 
-        return array(
-            'approval' => array(
-                'can_decide' => ($draft && $nonprice_ready && $approval_required && $approval === 'pending') ? 1 : 0,
-            ),
-            'qualification' => array(
-                'can_decide' => ($draft && $nonprice_ready && $qualification === 'pending') ? 1 : 0,
-            ),
-            'admission' => array(
-                'can_decide' => ($submitted && $admission === 'pending') ? 1 : 0,
-            ),
-        );
-    }
+    // Данные и права поставщика
 
     /**
      * Поля карточки списка, которых нет в общем resource тендера.
@@ -1439,6 +1401,18 @@ class pb2bTenderApplicationService extends pb2bBaseService
         );
     }
 
+    private function getTenderAcceptingApplication(int $tender_id, pb2bCompany $company): pb2bTender
+    {
+        $tender = $this->getTenderWithAssert($tender_id);
+        $has_invitation = !empty($tender->data['is_private']) && $tender->hasInvitationFromSupplier((int) $company->id);
+        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
+        $this->statusService->ensureReceptionOpen($tender);
+        $this->assertReceptionOpen($tender);
+        $this->assertBeforeDeadline($tender);
+
+        return $tender;
+    }
+
     private function assertReceptionOpen(pb2bTender $tender): void
     {
         if (pb2bTenderStatus::tryFromId((int) $tender->data['status']) !== pb2bTenderStatus::ACCEPTING_APPLICATIONS) {
@@ -1456,7 +1430,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
     public function canEdit(pb2bTenderApplication $application, pb2bTender $tender, pb2bCompany $company): bool
     {
         $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
+            && $tender->hasInvitationFromSupplier((int) $company->id);
 
         return pb2bTenderPolicy::apply($tender, $company, $has_invitation)
             && pb2bTenderApplicationPolicy::update($application, $company)
@@ -1466,50 +1440,18 @@ class pb2bTenderApplicationService extends pb2bBaseService
     public function canWithdraw(pb2bTenderApplication $application, pb2bTender $tender, pb2bCompany $company): bool
     {
         $has_invitation = !empty($tender->data['is_private'])
-            && (new pb2bTenderInvitationCollection())->existsForTenderAndCompany((int) $tender->id, (int) $company->id);
+            && $tender->hasInvitationFromSupplier((int) $company->id);
 
         return pb2bTenderPolicy::apply($tender, $company, $has_invitation)
             && pb2bTenderApplicationPolicy::withdraw($application, $company)
             && $application->canWithdraw($tender);
     }
 
-    private function findApplication(int $tender_id, int $supplier_company_id): ?pb2bTenderApplication
-    {
-        if ($tender_id <= 0 || $supplier_company_id <= 0) {
-            return null;
-        }
-        $rows = (new pb2bTenderApplicationCollection('tender_id=' . $tender_id . '&supplier_company_id=' . $supplier_company_id))
-            ->getCollection(array('select' => array('id' => null), 'limit' => 1));
-        $row = reset($rows);
 
-        return $row ? new pb2bTenderApplication((int) $row['id']) : null;
-    }
 
-    private function createDraft(pb2bTender $tender, pb2bCompany $company): pb2bTenderApplication
-    {
-        $has_any_criteria = (bool) $tender->getCriteria();
-        $tender_row = $tender->data;
-        $approval_required = !empty($tender_row['approval_required']);
-        $qualification_required = (int) ($tender_row['past_prequal_tender_id'] ?? 0) > 0;
-        $application = new pb2bTenderApplication();
-        $save = $application->save(array(
-            'tender_id' => (int) $tender->id,
-            'supplier_company_id' => (int) $company->id,
-            'status' => pb2bTenderApplication::STATUS_DRAFT,
-            'nonprice_done' => $has_any_criteria ? 0 : 1,
-            'approval_status' => $approval_required ? 'pending' : 'not_required',
-            'qualification_status' => $qualification_required ? 'pending' : 'not_required',
-            'admission_status' => 'pending',
-        ));
-        if (!empty($save['error']) || !(int) $application->id) {
-            throw new waException(
-                (string) ($save['message'] ?? 'Не удалось создать заявку'),
-                pb2bHttpStatus::BAD_REQUEST
-            );
-        }
 
-        return $application;
-    }
+
+    // Подготовка данных заявки
 
     /**
      * @return array{tender: array, application: array, gates: array}
@@ -1590,118 +1532,6 @@ class pb2bTenderApplicationService extends pb2bBaseService
         );
     }
 
-    /**
-     * Карточка для buyer: имена позиций/критериев с извещения (цены по-прежнему маскирует Resource).
-     *
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    private function enrichBuyerApplicationDetail(
-        array $payload,
-        pb2bTender $tender,
-        pb2bTenderApplication $application
-    ): array {
-        $item_map = array_column($tender->getItems(), null, 'id');
-        $items = array();
-        foreach ((array) ($payload['items'] ?? array()) as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $tid = (int) ($row['tender_item_id'] ?? 0);
-            $src = $item_map[$tid] ?? array();
-            $row['name'] = (string) ($src['name'] ?? '');
-            $row['delivery_place'] = $src['delivery_place'] ?? null;
-            $row['unit'] = $row['unit'] ?? ($src['unit'] ?? null);
-            $row['qty'] = $row['qty'] ?? ($src['qty'] ?? null);
-            if (empty($row['vat_rate']) && isset($src['vat_rate'])) {
-                $row['vat_rate'] = $src['vat_rate'];
-            }
-            if (!array_key_exists('max_price_no_vat', $row)) {
-                $hide_price = !empty($tender->data['hide_initial_price']);
-                $row['max_price_no_vat'] = $hide_price ? null : ($src['max_price_no_vat'] ?? null);
-            }
-            $items[] = $row;
-        }
-        $payload['items'] = $items;
-
-        $criterion_map = array_column($tender->getCriteria(), null, 'id');
-        $answers = array_column($payload['criteria'], null, 'criterion_id');
-        $criteria = array();
-        foreach ($criterion_map as $cid => $src) {
-            $row = $answers[$cid] ?? array(
-                'criterion_id' => $cid,
-                'value' => null,
-                'file_link_id' => null,
-                'confirmed' => 0,
-            );
-            $row['name'] = (string) ($src['name'] ?? $src['title'] ?? '');
-            $row['is_mandatory'] = !empty($src['is_mandatory']) ? 1 : 0;
-            $row['type'] = $this->criterionAnswerType($src);
-            $row['confirmation_text'] = (string) ($src['confirmation_text'] ?? '');
-            $row['file_name'] = (string) ($row['file_name'] ?? '');
-            $criteria[] = $row;
-        }
-        $payload['criteria'] = $criteria;
-        $payload['gate_actions'] = $this->buyerGateActions($application, $tender);
-
-        return $payload;
-    }
-
-    /**
-     * @return array{
-     *   proposal: bool,
-     *   nonprice_present: bool,
-     *   nonprice_done: bool,
-     *   approval_ok: bool,
-     *   qualification_ok: bool,
-     *   approval_status: string,
-     *   qualification_status: string
-     * }
-     */
-    private function gatePayload(?pb2bTenderApplication $application, pb2bTender $tender): array
-    {
-        $row = $application ? $application->data : array();
-        $tender_row = $tender->data;
-        $criteria = $tender->getCriteria();
-        $has_mandatory = false;
-        foreach ($criteria as $criterion) {
-            if (!empty($criterion['is_mandatory'])) {
-                $has_mandatory = true;
-                break;
-            }
-        }
-        $approval_required = !empty($tender_row['approval_required']);
-        $approval_code = (string) ($row['approval_status'] ?? ($approval_required ? 'pending' : 'not_required'));
-        $qualification_code = (string) ($row['qualification_status'] ?? 'not_required');
-        $nonprice_done = $application && ($has_mandatory
-            ? $this->mandatoryCriteriaAnswered($application, $criteria)
-            : !empty($row['nonprice_done']));
-        $nonprice_ok = !$has_mandatory || $nonprice_done;
-        $proposal = $application
-            ? $nonprice_ok
-                && (in_array((string) ($row['approval_status'] ?? ''), array('approved', 'not_required'), true) || !$approval_required)
-                && in_array((string) ($row['qualification_status'] ?? ''), array('passed', 'not_required'), true)
-            : !$has_mandatory && !$approval_required && empty($tender_row['past_prequal_tender_id']);
-        if ($approval_code === '' && !$approval_required) {
-            $approval_code = 'not_required';
-        }
-        if ($qualification_code === '') {
-            $qualification_code = 'not_required';
-        }
-
-        return array(
-            'proposal' => $proposal,
-            'nonprice_present' => (bool) $criteria,
-            'nonprice_done' => !$criteria || $nonprice_done,
-            'nonprice_required' => $has_mandatory,
-            'approval_ok' => in_array($approval_code, array('approved', 'not_required'), true) || !$approval_required,
-            'approval_required' => $approval_required,
-            'qualification_ok' => in_array($qualification_code, array('passed', 'not_required'), true),
-            'qualification_required' => $qualification_code !== 'not_required',
-            'approval_status' => $approval_code,
-            'qualification_status' => $qualification_code,
-        );
-    }
 
     /**
      * @return list<array<string, mixed>>
@@ -1730,7 +1560,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
             $out[] = array(
                 'id' => (int) ($row['id'] ?? 0),
                 'name' => (string) ($row['name'] ?? ''),
-                'type' => $this->criterionAnswerType($row),
+                'type' => (string) ($row['type'] ?? ''),
                 'is_mandatory' => !empty($row['is_mandatory']) ? 1 : 0,
                 'description' => (string) ($row['description'] ?? ''),
                 'confirmation_text' => (string) ($row['confirmation_text'] ?? ''),
@@ -1741,49 +1571,9 @@ class pb2bTenderApplicationService extends pb2bBaseService
         return $out;
     }
 
-    private function mandatoryCriteriaAnswered(pb2bTenderApplication $application, array $criteria): bool
-    {
-        $answers = array_column($application->getCriteria(), null, 'criterion_id');
-        $file_ids = array_values(array_filter(array_column($answers, 'file_link_id')));
-        $links = $file_ids ? (new pb2bFileLinkCollection())->getByIds($file_ids) : array();
-        foreach ($criteria as $criterion) {
-            if (empty($criterion['is_mandatory'])) {
-                continue;
-            }
-            $answer = $answers[(int) $criterion['id']] ?? null;
-            if (!$answer) {
-                return false;
-            }
-            $type = $this->criterionAnswerType($criterion);
-            $value = trim((string) ($answer['value'] ?? ''));
-            if ($type === 'text' && $value === '') {
-                return false;
-            }
-            if ($type === 'date' && !$this->isCriterionDate($value)) {
-                return false;
-            }
-            if ($type === 'confirmation' && empty($answer['confirmed'])) {
-                return false;
-            }
-            if ($type === 'file') {
-                $link = $links[(int) ($answer['file_link_id'] ?? 0)] ?? null;
-                if (!$link || empty($link['stored_file_id'])
-                    || (int) $link['owner_company_id'] !== (int) $application->data['supplier_company_id']) {
-                    return false;
-                }
-                $extra = json_decode((string) ($link['extra'] ?? ''), true);
-                if (($extra['purpose'] ?? '') === 'tender_application_upload'
-                    && (int) ($extra['tender_id'] ?? 0) !== (int) $application->data['tender_id']) {
-                    return false;
-                }
-                if (!pb2bStorage::disk($link['storage_disk'])->exists($link['storage_path'])) {
-                    return false;
-                }
-            }
-        }
 
-        return true;
-    }
+
+    // Сохранение позиций и документов
 
     /**
      * @param list<array<string, mixed>> $rows
@@ -1825,66 +1615,11 @@ class pb2bTenderApplicationService extends pb2bBaseService
         }
     }
 
-    /**
-     * @param list<array<string, mixed>> $rows
-     */
-    private function saveCriteria(pb2bTenderApplication $application, pb2bTender $tender, array $rows): void
-    {
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                throw new waException('Некорректные данные заявки', pb2bHttpStatus::BAD_REQUEST);
-            }
-        }
-        $allowed = array_column($tender->getCriteria(), null, 'id');
-        $remaining = array_column($application->getCriteria(), null, 'criterion_id');
-        $this->assertApplicationFileLinks($application, array_column($rows, 'file_link_id'));
-        $seen = array();
-        foreach ($rows as $row) {
-            $criterion_id = (int) ($row['criterion_id'] ?? $row['id'] ?? 0);
-            if (!isset($allowed[$criterion_id]) || isset($seen[$criterion_id])) {
-                throw new waException('Неизвестный или повторный критерий', pb2bHttpStatus::BAD_REQUEST);
-            }
-            $seen[$criterion_id] = true;
-            $type = $this->criterionAnswerType($allowed[$criterion_id]);
-            $value = trim((string) ($row['value'] ?? ''));
-            if ($type === 'date' && $value !== '' && !$this->isCriterionDate($value)) {
-                throw new waException('Укажите дату в формате ГГГГ-ММ-ДД', pb2bHttpStatus::BAD_REQUEST);
-            }
-            $object = new pb2bTenderApplicationCriterion(isset($remaining[$criterion_id]) ? (int) $remaining[$criterion_id]['id'] : null);
-            $save = $object->save(array(
-                'application_id' => (int) $application->id,
-                'criterion_id' => $criterion_id,
-                'value' => in_array($type, array('text', 'date'), true) ? $value : null,
-                'file_link_id' => $type === 'file' ? ($row['file_link_id'] ?? null) : null,
-                'confirmed' => $type === 'confirmation' && !empty($row['confirmed']) ? 1 : 0,
-            ));
-            if (!empty($save['error'])) {
-                throw new waException((string) ($save['message'] ?? 'Не удалось сохранить ответ на критерий'), pb2bHttpStatus::BAD_REQUEST);
-            }
-            unset($remaining[$criterion_id]);
-        }
-        foreach ($remaining as $row) {
-            $result = (new pb2bTenderApplicationCriterion((int) $row['id']))->delete();
-            if (!empty($result['error'])) {
-                throw new waException((string) ($result['message'] ?? 'Не удалось удалить ответ на критерий'), pb2bHttpStatus::BAD_REQUEST);
-            }
-        }
-    }
 
-    private function criterionAnswerType(array $criterion): string
-    {
-        $type = (string) ($criterion['type'] ?? 'text');
-        return $type === 'non_price' || $type === '' ? 'text' : $type;
-    }
 
-    private function isCriterionDate(string $value): bool
-    {
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-            return false;
-        }
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
-        return $date !== false && $date->format('Y-m-d') === $value;
-    }
+
+
+
 
     /**
      * @param list<array<string, mixed>> $rows
@@ -2032,6 +1767,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
             }
         }
     }
+
+    // Выборка тендеров и расчёт рейтинга
 
     /**
      * @return list<pb2bTender>
@@ -2204,33 +1941,6 @@ class pb2bTenderApplicationService extends pb2bBaseService
     }
 
     /**
-     * @param list<array<string, mixed>> $candidates
-     */
-    private function compareRankingByTotal(array $a, array $b): int
-    {
-        $cmp = $this->compareFloat((float) ($a['total'] ?? 0), (float) ($b['total'] ?? 0));
-        if ($cmp !== 0) {
-            return $cmp;
-        }
-
-        return $this->compareRankingTieBreak($a, $b);
-    }
-
-    /**
-     * @param list<array<string, mixed>> $candidates
-     */
-    private function compareRankingByRank(array $a, array $b): int
-    {
-        $ra = (int) ($a['rank'] ?? 0);
-        $rb = (int) ($b['rank'] ?? 0);
-        if ($ra !== $rb) {
-            return $ra <=> $rb;
-        }
-
-        return $this->compareRankingTieBreak($a, $b);
-    }
-
-    /**
      * @param array<string, mixed> $a
      * @param array<string, mixed> $b
      */
@@ -2252,16 +1962,6 @@ class pb2bTenderApplicationService extends pb2bBaseService
         return ((int) ($a['application_id'] ?? 0)) <=> ((int) ($b['application_id'] ?? 0));
     }
 
-    private function compareFloat(float $a, float $b): int
-    {
-        $eps = 0.00001;
-        if (abs($a - $b) < $eps) {
-            return 0;
-        }
-
-        return $a < $b ? -1 : 1;
-    }
-
     /**
      * Competition-ранг: 1,2,2,4 при одинаковом значении.
      * Список уже отсортирован по возрастанию value_key.
@@ -2275,8 +1975,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
         $index = 0;
         foreach ($rows as &$row) {
             $index += 1;
-            $value = (float) ($row[$value_key] ?? 0);
-            if ($prev === null || $this->compareFloat($value, $prev) !== 0) {
+            $value = $row[$value_key];
+            if ($value !== $prev) {
                 $rank = $index;
                 $prev = $value;
             }
@@ -2307,16 +2007,9 @@ class pb2bTenderApplicationService extends pb2bBaseService
                     );
                 }
             }
-            usort($entries, function (array $a, array $b) {
-                $cmp = $this->compareFloat(
-                    (float) $a['price_per_unit'],
-                    (float) $b['price_per_unit']
-                );
-                if ($cmp !== 0) {
-                    return $cmp;
-                }
-                return $this->compareRankingTieBreak($a, $b);
-            });
+            usort($entries, fn(array $a, array $b): int =>
+                ($a['price_per_unit'] <=> $b['price_per_unit']) ?: $this->compareRankingTieBreak($a, $b)
+            );
             $this->assignCompetitionRanks($entries, 'price_per_unit', 'rank');
             foreach ($entries as $entry) {
                 $ci = (int) $entry['candidate_idx'];
@@ -2348,6 +2041,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
         unset($candidate);
     }
 
+    // Проверки и данные победителя
+
     /**
      * Заявки, участвующие в ranking и выборе победителя.
      * submitted + admission != rejected + viewAsBuyer.
@@ -2358,12 +2053,12 @@ class pb2bTenderApplicationService extends pb2bBaseService
      *   admission_status: string
      * }>
      */
-    private function eligibleApplicationsForBuyer(pb2bTender $tender, pb2bCompany $company): array
+    private function eligibleApplicationsForBuyer(pb2bTender $tender): array
     {
         $tender_id = (int) $tender->id;
         $out = array();
         foreach ($this->applicationsForTender($tender_id) as $application) {
-            if (!$this->isEligibleForWinnerSelection($application, $company, $tender_id)) {
+            if (!$this->isEligibleForWinnerSelection($application, $tender_id)) {
                 continue;
             }
             $row = $application->data;
@@ -2384,11 +2079,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
     /**
      * Одна заявка в пуле победителя / ranking.
      */
-    private function isEligibleForWinnerSelection(
-        pb2bTenderApplication $application,
-        pb2bCompany $company,
-        int $tender_id
-    ): bool {
+    private function isEligibleForWinnerSelection(pb2bTenderApplication $application, int $tender_id): bool
+    {
         if (!(int) $application->id || $tender_id <= 0) {
             return false;
         }
@@ -2399,15 +2091,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         if ($application->getStatusCode() !== pb2bTenderApplication::STATUS_SUBMITTED) {
             return false;
         }
-        if (!pb2bTenderApplicationPolicy::viewAsBuyer($application, $company)) {
-            return false;
-        }
-        $admission = trim((string) ($row['admission_status'] ?? 'pending'));
-        if ($admission === '') {
-            $admission = 'pending';
-        }
-
-        return $admission !== 'rejected';
+        return trim((string) ($row['admission_status'] ?? '')) !== 'rejected';
     }
 
     /**
@@ -2474,7 +2158,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         $can_edit = (int) (pb2bTenderPolicy::selectWinner($tender, $company) && $tender->canSelectWinner());
 
         $notice_items = $tender->getItems();
-        $eligible_applications = $this->eligibleApplicationsForBuyer($tender, $company);
+        $eligible_applications = $this->eligibleApplicationsForBuyer($tender);
         $awards = $this->collectWinnerAwards($eligible_applications, $notice_items, $mode);
         $can_complete = 0;
         if ($can_edit && $finished_without === 0) {

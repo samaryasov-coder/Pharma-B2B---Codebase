@@ -1,0 +1,226 @@
+<div class="tab-content tender-page__panel tender-page__panel--with-aside" data-tab="participants" role="tabpanel" hidden>
+    <div class="tender-page__main tender-participants">
+
+        <!-- список участников -->
+        <div class="tender-participants__list-view js-tender-participants-list-view">
+
+            <!-- тулбар -->
+            <div class="tender-participants-toolbar">
+                <div class="tender-participants-toolbar__search">
+                    <span class="tender-participants-toolbar__search-icon" aria-hidden="true">
+                        <svg><use href="#icon-search"></use></svg>
+                    </span>
+                    <input
+                        type="search"
+                        class="tender-participants-toolbar__search-input js-tender-participants-search"
+                        placeholder="Поиск"
+                        aria-label="Поиск участников"
+                        autocomplete="off"
+                    >
+                </div>
+            </div>
+
+            <!-- состояния загрузки и поиска -->
+            <div class="tender-participants__loading js-tender-participants-loading" hidden>Загрузка…</div>
+            <div class="tender-participants__error js-tender-participants-error" hidden></div>
+            <div class="tender-participants__empty js-tender-participants-empty" hidden>
+                <p class="tender-participants__empty-title">Пока никто не участвует</p>
+                <p class="des">Здесь появятся поставщики, которые начали участие или подали предложение.</p>
+            </div>
+            <div class="tender-participants__empty js-tender-participants-search-empty" hidden>
+                <p class="tender-participants__empty-title">Ничего не найдено</p>
+                <p class="des">Попробуйте изменить поисковый запрос.</p>
+            </div>
+            <!-- список заявок -->
+            <ul class="tender-participants__list js-tender-participants-list" hidden></ul>
+
+        </div>
+
+        <!-- карточка -->
+        <div class="tender-participants__detail-view js-tender-participants-detail-view" hidden>
+            <section class="tender-application js-tender-participants-detail" aria-label="Заявка участника">
+                {include file="html/cabinet/partials/page-header.html" page_header_title="Заявка участника" page_header_level="h3" page_header_size="h4" page_header_title_class="" page_header_actions="" page_header_back_url="/cabinet/buyer/tender/{$tender.id|intval}/#participants" page_header_back_label="К участникам"}
+                <!-- вкладки предложения -->
+                <p class="js-tender-application-loading" role="status" hidden>Загрузка заявки…</p>
+                <p class="tender-participants__error js-tender-application-error" role="alert" hidden></p>
+                <div class="js-tender-application-tabs" hidden>
+                    {include file="html/cabinet/partials/tabs.html"
+                        tabs=$application_tabs
+                        tabs_aria="Разделы предложения участника"
+                        tabs_size="small"
+                        tabs_variant="segmented"
+                        tabs_with_panels=false}
+                    <div class="js-tender-application-panels tender-application__panels">
+                        {foreach $application_tabs as $app_tab}
+                            <div class="js-tender-application-panel{if $app_tab.active|default:false} is-active{/if}"
+                                data-tab="{$app_tab.id|escape}" role="tabpanel"{if !$app_tab.active|default:false} hidden{/if}>
+                                {if $app_tab.id == 'notice'}
+                                    <div class="tender-notice tender-application__notice">
+                                        <section class="detail-section">
+                                            <h3 class="detail-section__title">Сведения о компании</h3>
+                                            <div class="detail-fields">
+                                                <div class="detail-field"><div class="detail-field__label">Наименование компании</div><div class="detail-field__value js-application-company-name">—</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">ИНН</div><div class="detail-field__value js-application-company-inn">—</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Телефон</div><div class="detail-field__value js-application-company-phone">—</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Юр. адрес</div><div class="detail-field__value js-application-company-address">—</div></div>
+                                            </div>
+                                        </section>
+                                        <section class="detail-section">
+                                            <h3 class="detail-section__title">Сведения о процедуре</h3>
+                                            <div class="detail-fields">
+                                                <div class="detail-field"><div class="detail-field__label">Наименование</div><div class="detail-field__value">{$tender_data.title|default:'—'|escape}</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Номер извещения</div><div class="detail-field__value">{include file="html/cabinet/partials/detail-copy-value.html" detail_copy_value=$tender_data.number|default:'' detail_copy_label="Скопировать номер извещения"}</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Способ закупки</div><div class="detail-field__value">{$tender_type.name|default:'—'|escape}</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Этап</div><div class="detail-field__value">{$tender_status.name|default:'—'|escape}</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Тип доступа</div><div class="detail-field__value">{$access_label|escape}</div></div>
+                                            </div>
+                                        </section>
+                                        <section class="detail-section">
+                                            <h3 class="detail-section__title">Условия</h3>
+                                            <div class="detail-fields">
+                                                <div class="detail-field"><div class="detail-field__label">Срок подачи предложений</div><div class="detail-field__value">{if $tender_data.end_at|default:''}{$tender_data.end_at|date_format:'%d.%m.%Y в %H:%M'|escape}{else}—{/if}</div></div>
+                                                <div class="detail-field"><div class="detail-field__label">Описание</div><div class="detail-field__value">{$tender_data.description|default:'—'|escape|nl2br}</div></div>
+                                            </div>
+                                        </section>
+                                    </div>
+                                {elseif $app_tab.id == 'lots'}
+                                    {if $items}
+                                        <div class="tender-positions">
+                                            {foreach $items as $item}
+                                                <article class="tender-positions__card">
+                                                    <div class="tender-positions__top">
+                                                    <div class="tender-positions__heading">
+                                                        <span class="tender-positions__number">Позиция {$item@iteration}</span>
+                                                        <h3 class="tender-positions__name">{$item.name|default:'—'|escape}</h3>
+                                                    </div>
+                                                    <dl class="tender-positions__fields">
+                                                        <div><dt>Количество</dt><dd>{if isset($item.qty)}{$item.qty|number_format:3:',':' '|regex_replace:'/,?0+$/':''|escape}{else}—{/if} {$item.unit|default:''|escape}</dd></div>
+                                                        <div><dt>НДС</dt><dd>{if isset($item.vat_rate) && $item.vat_rate !== ''}{$item.vat_rate|escape}{else}—{/if}</dd></div>
+                                                        <div><dt>НМЦ позиции</dt><dd>{if isset($item.max_price_no_vat)}{$item.max_price_no_vat|number_format:2:',':' '|escape} ₽{else}—{/if}</dd></div>
+                                                    </dl>
+                                                    </div>
+                                                    <dl class="tender-positions__details">
+                                                        <div><dt>Место поставки</dt><dd>{$item.delivery_place|default:'—'|escape}</dd></div>
+                                                        <div><dt>Комментарий</dt><dd>{$item.comment|default:'—'|escape|nl2br}</dd></div>
+                                                        <div><dt>Документ</dt><dd>{if $item.file_link_id && $item.file_name}{$item.file_name|escape}{else}—{/if}</dd></div>
+                                                    </dl>
+                                                </article>
+                                            {/foreach}
+                                        </div>
+                                    {else}
+                                        <p class="hint">Позиции тендера пока не добавлены.</p>
+                                    {/if}
+                                {elseif $app_tab.id == 'documents'}
+                                    <div class="table-scroll" tabindex="0" role="region" aria-label="Документы для участия в тендере">
+                                        <table class="base-table" aria-label="Документы для участия в тендере">
+                                            <colgroup>
+                                                <col class="tender-documents__name">
+                                                <col class="tender-documents__description">
+                                                <col class="tender-documents__template">
+                                            </colgroup>
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">Наименование</th>
+                                                    <th scope="col">Описание</th>
+                                                    <th scope="col">Документ поставщика</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {foreach $documents as $requirement}
+                                                    {assign var=requirement_id value=$requirement.id|intval}
+                                                    {assign var=document value=$application_documents[$requirement_id]|default:[]}
+                                                    <tr>
+                                                        <td>{$requirement.name|escape}</td>
+                                                        <td>{$requirement.description|default:'—'|escape}</td>
+                                                        <td>
+                                                            {if $document.file_link_id|default:0 > 0}
+                                                                <a href="/api/buyer/tender/{$tender.id|intval}/applications/{$application_id|intval}/documents/{$document.id|intval}/file/" hx-boost="false">{$document.file_name|default:'Скачать документ'|escape}</a>
+                                                            {else}
+                                                                <span class="base-table__hint">—</span>
+                                                            {/if}
+                                                        </td>
+                                                    </tr>
+                                                {foreachelse}
+                                                    <tr><td colspan="3" class="base-table__empty">Заказчик не запросил документы для участия</td></tr>
+                                                {/foreach}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                {/if}
+                            </div>
+                        {/foreach}
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+    <!-- правая панель -->
+    <aside class="tender-page__aside" aria-label="Действия тендера">
+        <div class="tender-page__aside-content tender-side-panel js-tender-participants-aside">
+            <!-- действия организатора -->
+            <div class="tender-side-panel__actions">
+                <button type="button" class="button primary js-buyer-start-review"{if !$permissions.can_start_review} disabled{/if}>Начать рассмотрение предложений</button>
+                <span class="js-buyer-evaluation-started" hidden>Рассмотрение начато</span>
+                <div class="js-buyer-evaluation-error" role="alert" hidden></div>
+            </div>
+            <!-- последние заявки -->
+            <section class="tender-side-card">
+                <div class="tender-side-card__head">
+                    <h3 class="tender-side-card__title">Последние поступившие заявки</h3>
+                    <a class="button ghost small icon-only" href="/cabinet/buyer/tender/{$tender.id|intval}/?tab=participants#participants" aria-label="Открыть список заявок"><img src="{$wa_theme_url}img/icons/details/chevron-right.svg" width="18" height="18" alt=""></a>
+                </div>
+                <div class="tender-side-card__applications">
+                    {foreach $recent_applications as $recent_application}
+                        <article class="tender-side-card__entry">
+                            <time class="tender-side-card__date">{if $recent_application.submitted_at}{$recent_application.submitted_at|date_format:'%d.%m.%Y, %H:%M:%S'}{else}—{/if}</time>
+                            <a class="button link tender-side-card__name" href="/cabinet/buyer/tender/{$tender.id|intval}/?tab=participants&amp;application={$recent_application.id|intval}#participants">Заявка №{$recent_application.id|intval}</a>
+                        </article>
+                    {foreachelse}
+                        <p class="tender-side-card__empty">Предложения пока не поступили.</p>
+                    {/foreach}
+                </div>
+            </section>
+        </div>
+        <div class="tender-page__aside-content tender-side-panel js-tender-application-sidebar" hidden>
+            <div class="tender-side-panel__actions">
+                <button type="button" class="button primary js-application-admit" disabled>Принять</button>
+                <button type="button" class="button secondary js-application-reject" disabled>Отклонить</button>
+            </div>
+            <template class="js-application-reject-form">
+                <form>
+                    <div class="input-wrap">
+                        <label for="application-reject-comment">Причина отклонения</label>
+                        <textarea id="application-reject-comment" class="input" name="comment" rows="4" required></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="button secondary large modal-cancel">Отмена</button>
+                        <button type="submit" class="button destruct large">Отклонить</button>
+                    </div>
+                </form>
+            </template>
+            <section class="tender-side-card" aria-label="Статус заявки">
+                <div class="tender-side-card__head">
+                    <h3 class="tender-side-card__title">Статус заявки</h3>
+                </div>
+                <div class="tender-side-card__entry js-application-qualification-row" hidden>
+                    <div class="tender-application-decision__head">
+                        <span class="tender-side-card__name">Предквалификация</span>
+                        {include file="html/cabinet/partials/badge.html" badge_text="—" badge_size="medium" badge_tone="neutral" badge_class="js-application-qualification-status"}
+                    </div>
+                </div>
+                <div class="tender-side-card__entry js-application-approval-row" hidden>
+                    <div class="tender-application-decision__head">
+                        <span class="tender-side-card__name">Одобрение поставщика</span>
+                        {include file="html/cabinet/partials/badge.html" badge_text="—" badge_size="medium" badge_tone="neutral" badge_class="js-application-approval-status"}
+                    </div>
+                </div>
+                <div class="tender-side-card__entry">
+                    <div class="tender-application-decision__head">
+                        <span class="tender-side-card__name">Статус заявки</span>
+                        {include file="html/cabinet/partials/badge.html" badge_text="—" badge_size="medium" badge_tone="neutral" badge_class="js-application-current-status"}
+                    </div>
+                </div>
+            </section>
+        </div>
+    </aside>
+</div>

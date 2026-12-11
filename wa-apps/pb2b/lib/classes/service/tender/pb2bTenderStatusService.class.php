@@ -103,12 +103,6 @@ class pb2bTenderStatusService
         }
 
         if ($current_code === pb2bTenderStatus::DRAFT->value) {
-            if (!empty($tender->data['approval_required'])) {
-                return array(
-                    'error' => false,
-                    'status_id' => pb2bTenderStatus::PENDING_APPROVAL->id(),
-                );
-            }
             return array(
                 'error' => false,
                 'status_id' => pb2bTenderStatus::PUBLISHED->id(),

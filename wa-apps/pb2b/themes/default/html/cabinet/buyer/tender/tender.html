@@ -1,0 +1,116 @@
+{assign var=tender_data value=$tender.data}
+{* Карточка тендера buyer *}
+
+{assign var=created value=$tender_data.create_datetime|default:$tender_data.published_at|default:''}
+
+{if $tender_data.is_private}
+    {assign var=access_label value='Закрытый'}
+{else}
+    {assign var=access_label value='Открытый'}
+{/if}
+
+{assign var=method_line value=$tender_type.name|default:'Тендер'}
+{if $tender_data.number}
+    {assign var=method_line value=$method_line|cat:' №'|cat:$tender_data.number}
+{/if}
+
+<div
+    class="cabinet-container js-cabinet-page"
+    data-page="tender"
+    data-application-id="{$application_id|intval}"
+    data-role="buyer"
+    data-id="{$tender.id|escape}"
+    data-can-start-review="{$permissions.can_start_review|intval|escape}"
+    data-review-started="{$review_started|intval|escape}"
+    data-can-select-winner="{$permissions.can_select_winner|default:0|escape}"
+    data-winner-selection-completed="{$tender_data.winner_selection_completed|default:0|escape}"
+    data-itemized-enabled="{$tender_data.itemized_enabled|default:0|escape}"
+>
+    <div class="tender-page">
+        <!-- верхний блок -->
+        <div class="tender-page__header">
+            <!-- заголовок -->
+            {assign var=tender_header_actions value=''}
+            {if $permissions.can_edit|default:0}
+                {capture assign="tender_header_actions"}
+                    <a href="/cabinet/buyer/tender/{$tender.id|escape}/edit/" class="button secondary js-buyer-tender-edit">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 20h9" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                        </svg>
+                        <span>Редактировать</span>
+                    </a>
+                {/capture}
+            {/if}
+            {include file="html/cabinet/partials/page-header.html"
+                page_header_title=$method_line
+                page_header_actions=$tender_header_actions
+                page_header_back_url=""}
+            <!-- общий верхний блок (карточка) -->
+            <article class="buyer-tender-card buyer-tender-card--summary" aria-label="Сводка тендера">
+                <div class="buyer-tender-card__main">
+                    <div class="buyer-tender-card__title-row">
+                        <h2 class="buyer-tender-card__title">{$tender_data.title|default:'Без названия'|escape}</h2>
+                        {include file="html/cabinet/partials/badge.html" badge_text=$tender_status.name|default:'—' badge_tone=$tender_status.tone|default:'info' badge_class='js-buyer-tender-status'}
+                    </div>
+                    <div class="buyer-tender-card__meta">
+                        <span>Дата создания: {if $created}{$created|date_format:"%d.%m.%Y"}{else}—{/if}</span>
+                        <span class="buyer-tender-card__dot" aria-hidden="true"></span>
+                        <span>{$method_line|escape}</span>
+                        <span class="buyer-tender-card__dot" aria-hidden="true"></span>
+                        <span>{$access_label|escape}</span>
+                    </div>
+                </div>
+                <div class="buyer-tender-card__metrics">
+                    <div class="buyer-tender-card__metric">
+                        <span class="buyer-tender-card__metric-label">Приглашено</span>
+                        <span class="buyer-tender-card__metric-value">{$counts.invited|default:0|escape}</span>
+                    </div>
+                    <div class="buyer-tender-card__metric">
+                        <span class="buyer-tender-card__metric-label">Участники</span>
+                        <span class="buyer-tender-card__metric-value">{$counts.participants|default:0|escape}</span>
+                    </div>
+                    <div class="buyer-tender-card__metric">
+                        <span class="buyer-tender-card__metric-label">Предложения</span>
+                        <span class="buyer-tender-card__metric-value">{$counts.proposals|default:0|escape}</span>
+                    </div>
+                    <div class="buyer-tender-card__deadline">
+                        <span class="buyer-tender-card__metric-label">Окончание приёма заявок</span>
+                        <div class="buyer-tender-card__deadline-row">
+                            <span class="buyer-tender-card__metric-value{if $deadline.expired} is-expired{/if}">
+                                {if $tender_data.end_at}{$tender_data.end_at|date_format:"%d.%m.%Y в %H:%M"}{else}—{/if}
+                            </span>
+                            {if $deadline.label}
+                                {assign var=deadline_badge_tone value='neutral'}
+                                {if $deadline.expired}{assign var=deadline_badge_tone value='disabled'}{/if}
+                                {include file="html/cabinet/partials/badge.html" badge_text=$deadline.label badge_size='small' badge_variant='tag' badge_outline=true badge_tone=$deadline_badge_tone}
+                            {/if}
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+        </div>
+
+        <!-- основной блок -->
+        <div class="tender-page__body js-tender-tabs">
+            <div class="tender-page__tabs">
+                {include
+                    file="html/cabinet/partials/tabs.html"
+                    tabs=$tabs
+                    tabs_aria="Разделы тендера"
+                    tabs_size="large"
+                    tabs_with_panels=false
+                }
+            </div>
+
+            <div class="tender-page__panels tabs-content">
+                {include file="html/cabinet/buyer/tender/partials/tender-tabs/tender-tab-overview.html"}
+                {include file="html/cabinet/buyer/tender/partials/tender-tabs/tender-tab-participants.html"}
+                {include file="html/cabinet/buyer/tender/partials/tender-tabs/tender-tab-evaluation.html"}
+                {include file="html/cabinet/buyer/tender/partials/tender-tabs/tender-tab-questions.html"}
+                {include file="html/cabinet/buyer/tender/partials/tender-tabs/tender-tab-results.html"}
+            </div>
+        </div>
+    </div>
+</div>

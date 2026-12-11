@@ -1,18 +1,17 @@
 .tender-page__panel--documents {
     --table-min-width: 900px;
-    --table-max-width: 1304px;
-}
-
-.tender-documents__number {
-    width: 90px;
 }
 
 .tender-documents__name {
-    width: 25.9%;
+    width: 28%;
 }
 
-.tender-documents__description,
-.tender-documents__template,
-.tender-documents__submission {
-    width: 24.7%;
+.tender-documents__template {
+    width: 18%;
+}
+
+.tender-page__panel--documents table.base-table > tbody > tr > td {
+    vertical-align: top;
+    padding-top: 16px;
+    padding-bottom: 16px;
 }

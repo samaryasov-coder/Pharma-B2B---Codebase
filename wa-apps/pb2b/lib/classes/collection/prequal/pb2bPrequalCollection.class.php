@@ -8,7 +8,7 @@ class pb2bPrequalCollection extends pb2bWaproCollection
         $this->model->setWhere(array('reviewer_id' => array('value' => $company_id)));
         return $this->getCollection(array(
             'key' => false,
-            'select' => array('id' => null, 'procedure_code' => null, 'title' => null, 'status' => null, 'is_private' => null, 'accept_end_datetime' => null, 'create_datetime' => null, 'update_datetime' => null),
+            'select' => array('id' => null, 'procedure_code' => null, 'title' => null, 'status' => null, 'is_private' => null, 'accept_start_datetime' => null, 'accept_end_datetime' => null, 'create_datetime' => null, 'update_datetime' => null),
             'order' => array('update_datetime' => 'DESC', 'id' => 'DESC'),
         ));
     }
@@ -24,7 +24,7 @@ class pb2bPrequalCollection extends pb2bWaproCollection
             'key' => false,
             'select' => array(
                 'id' => null, 'procedure_code' => null, 'title' => null, 'reviewer_id' => null,
-                'status' => null, 'is_private' => null, 'accept_end_datetime' => null,
+                'status' => null, 'is_private' => null, 'accept_start_datetime' => null, 'accept_end_datetime' => null,
                 'create_datetime' => null, 'update_datetime' => null,
                 array('field' => 'name', 'table' => 'C', 'as' => 'organizer_name'),
             ),

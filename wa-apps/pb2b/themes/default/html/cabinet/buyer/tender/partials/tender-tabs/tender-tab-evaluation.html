@@ -1,0 +1,54 @@
+<div
+    class="tab-content tender-page__panel tender-page__panel--evaluation"
+    data-tab="evaluation"
+    role="tabpanel"
+    hidden
+>
+    <div class="tender-page__main tender-evaluation">
+        {capture assign=evaluation_header_actions}
+            <select class="js-tender-evaluation-template" aria-label="Шаблон отчёта сравнения" disabled>
+                <option>Полный отчёт сравнения</option>
+            </select>
+            <button type="button" class="button secondary js-tender-evaluation-template-settings" disabled>Настроить шаблон</button>
+            <button type="button" class="button secondary js-tender-evaluation-template-delete" disabled>Удалить шаблон</button>
+        {/capture}
+        {include
+            file="html/cabinet/partials/page-header.html"
+            page_header_title="Сравнение предложений от поставщиков"
+            page_header_level="h3"
+            page_header_size="h4"
+            page_header_actions=$evaluation_header_actions
+            page_header_title_class=""
+            page_header_back_url=""
+        }
+        <div class="tender-evaluation__error js-tender-evaluation-template-error" role="alert" hidden>
+            Не удалось загрузить или сохранить шаблоны.
+            <button type="button" class="button outline small js-tender-evaluation-template-retry">Повторить</button>
+        </div>
+        <div class="tender-evaluation__review">
+            <p class="des js-buyer-evaluation-hint">После окончания приёма начните рассмотрение, чтобы сравнить предложения.</p>
+            <span class="js-buyer-evaluation-started"{if !$review_started} hidden{/if}>Рассмотрение начато</span>
+            <button type="button" class="button primary js-buyer-start-review"{if !$permissions.can_start_review} disabled{/if}{if $review_started} hidden{/if}>Начать рассмотрение заявок</button>
+        </div>
+        <div class="tender-evaluation__loading js-buyer-evaluation-loading" role="status" hidden>Загрузка…</div>
+        <div class="tender-evaluation__error js-buyer-evaluation-error" role="alert" hidden></div>
+        <div class="tender-evaluation__empty js-buyer-evaluation-empty"{if $review_started} hidden{/if}>
+            <p>Цены ещё не вскрыты</p>
+            <p class="des">Сравнение станет доступно после начала рассмотрения заявок.</p>
+        </div>
+        <div class="js-buyer-evaluation-ranking" hidden>
+            <div class="tender-evaluation__toolbar">
+                <label>Порядок поставщиков
+                    <select class="js-tender-evaluation-sort">
+                        <option value="rank">По месту в рейтинге</option>
+                        <option value="manual">Ручной порядок</option>
+                        <option value="total-asc">По стоимости: сначала дешевле</option>
+                        <option value="total-desc">По стоимости: сначала дороже</option>
+                        <option value="name">По названию</option>
+                    </select>
+                </label>
+            </div>
+            <div class="table-scroll tender-evaluation__scroll js-tender-evaluation-table" tabindex="0" role="region" aria-label="Сравнение предложений от поставщиков"></div>
+        </div>
+    </div>
+</div>

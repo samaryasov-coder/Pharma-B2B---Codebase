@@ -2,6 +2,66 @@
 
 class pb2bPrequalApplicationService
 {
+    public function downloadDocumentsFromBuyer(int $id, int $application_id, pb2bCompany $company): void
+    {
+        $prequal = (new pb2bPrequalService())->getFromBuyer($id, $company);
+        $application = new pb2bPrequalApplication($application_id);
+        if (!$application->id || (int) $application->data['prequal_id'] !== (int) $prequal->id) throw new waException('Заявка ПК не найдена', pb2bHttpStatus::NOT_FOUND);
+        $ids = array_values(array_filter(array_map('intval', array_column($application->getDocuments(), 'file_link_id'))));
+        if (!$ids) throw new waException('Документы заявки не найдены', pb2bHttpStatus::NOT_FOUND);
+
+        $links = (new pb2bFileLinkCollection())->getByIds(array_values(array_unique($ids)));
+        foreach ($ids as $file_link_id) {
+            $link = $links[$file_link_id] ?? null;
+            if (!$link || empty($link['stored_file_id']) || (int) $link['owner_company_id'] !== (int) $application->data['supplier_company_id']) throw new waException('Файл заявки не найден', pb2bHttpStatus::NOT_FOUND);
+            if (!pb2bStorage::disk($link['storage_disk'])->exists($link['storage_path'])) throw new waException('Файл заявки не найден', pb2bHttpStatus::NOT_FOUND);
+        }
+
+        $zip_path = tempnam(sys_get_temp_dir(), 'pb2b_docs_');
+        if ($zip_path === false) throw new waException('Не удалось создать архив документов', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+        try {
+            $zip = new ZipArchive();
+            if ($zip->open($zip_path, ZipArchive::OVERWRITE) !== true) throw new waException('Не удалось создать архив документов', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+            $names = array();
+            foreach ($ids as $file_link_id) {
+                $link = $links[$file_link_id];
+                $filename = basename(str_replace('\\', '/', $link['filename']));
+                $name = $filename;
+                $index = 2;
+                while (isset($names[$name])) $name = $index++ . '_' . $filename;
+                $names[$name] = true;
+                $path = pb2bStorage::disk($link['storage_disk'])->path($link['storage_path']);
+                if (!$zip->addFile($path, $name)) {
+                    $zip->close();
+                    throw new waException('Не удалось добавить документ в архив', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+                }
+            }
+            if (!$zip->close()) throw new waException('Не удалось сохранить архив документов', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+            waFiles::readFile($zip_path, 'Документы заявки ' . $application_id . '.zip', false);
+        } finally {
+            if (is_file($zip_path)) unlink($zip_path);
+        }
+    }
+
+    public function downloadDocumentFromBuyer(int $id, int $application_id, int $document_id, pb2bCompany $company): void
+    {
+        $prequal = (new pb2bPrequalService())->getFromBuyer($id, $company);
+        $application = new pb2bPrequalApplication($application_id);
+        if (!$application->id || (int) $application->data['prequal_id'] !== (int) $prequal->id) throw new waException('Заявка ПК не найдена', pb2bHttpStatus::NOT_FOUND);
+
+        foreach ($application->getDocuments() as $document) {
+            if ((int) $document['id'] !== $document_id) continue;
+            $link = new pb2bFileLink((int) ($document['file_link_id'] ?? 0));
+            $file = $link->id ? $link->getFile() : null;
+            if (!$file || (int) ($link->data['owner_company_id'] ?? 0) !== (int) $application->data['supplier_company_id']) throw new waException('Файл заявки не найден', pb2bHttpStatus::NOT_FOUND);
+            $disk = pb2bStorage::disk($file->data['storage_disk']);
+            if (!$disk->exists($file->data['storage_path'])) throw new waException('Файл заявки не найден', pb2bHttpStatus::NOT_FOUND);
+            waFiles::readFile($disk->path($file->data['storage_path']), basename(str_replace('\\', '/', $link->data['filename'])), false);
+            return;
+        }
+        throw new waException('Документ заявки не найден', pb2bHttpStatus::NOT_FOUND);
+    }
+
     public function submit(int $id, pb2bCompany $company, pb2bPrequalApplicationDto $dto, waContact $actor): pb2bPrequalApplication
     {
         $service = new pb2bPrequalService();
@@ -58,6 +118,77 @@ class pb2bPrequalApplicationService
         }
 
         return $application;
+    }
+
+    public function decideFromBuyer(int $id, int $application_id, pb2bCompany $company, waContact $actor, string $outcome, string $comment): void
+    {
+        $decision = pb2bPrequalDecision::tryFrom($outcome);
+        if ($decision !== pb2bPrequalDecision::PASSED && $decision !== pb2bPrequalDecision::FAILED) throw new waException('Укажите решение по заявке', pb2bHttpStatus::BAD_REQUEST);
+        $comment = $decision === pb2bPrequalDecision::FAILED ? trim($comment) : null;
+        if ($comment === '') throw new waException('Укажите причину отклонения', pb2bHttpStatus::BAD_REQUEST);
+
+        $service = new pb2bPrequalService();
+        $service->getFromBuyer($id, $company);
+        $model = new pb2bPrequalModel();
+        $model->query('START TRANSACTION');
+
+        try {
+            $model->lockForUpdate($id);
+            $prequal = $service->getFromBuyer($id, $company);
+            $application = new pb2bPrequalApplication($application_id);
+            if (!$application->id || (int) $application->data['prequal_id'] !== $id) throw new waException('Заявка ПК не найдена', pb2bHttpStatus::NOT_FOUND);
+
+            $status = (int) $application->data['status'];
+            if (!$prequal->canReviewApplications() || !pb2bPrequalApplication::canDecideStatus($status)) throw new waException('Решение по этой заявке сейчас недоступно', pb2bHttpStatus::CONFLICT);
+            $items = $application->getItems();
+            if (!$items) throw new waException('В заявке нет предметов квалификации', pb2bHttpStatus::CONFLICT);
+
+            $now = new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow'));
+            $months = (int) ($prequal->data['validity_months'] ?? 0);
+            $decision_data = array(
+                'decision' => $decision->id(),
+                'decision_comment' => $comment,
+                'decided_by_contact_id' => $actor->getId(),
+                'decided_at' => $now->format('Y-m-d H:i:s'),
+                'valid_until' => $decision === pb2bPrequalDecision::PASSED && $months > 0
+                    ? $now->modify("+{$months} months")->format('Y-m-d H:i:s')
+                    : null,
+            );
+
+            foreach ($items as $row) {
+                $item = new pb2bPrequalApplicationItem((int) $row['id']);
+                $result = $item->save($decision_data + array(
+                    'application_id' => $application_id,
+                    'prequal_item_id' => (int) $row['prequal_item_id'],
+                ));
+                if (!empty($result['error'])) throw new waException('Не удалось сохранить решение по предмету', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+            }
+
+            $decided = pb2bPrequalApplicationStatus::DECIDED->id();
+            $result = $application->save(array(
+                'status' => $decided,
+                'prequal_id' => $id,
+                'supplier_company_id' => (int) $application->data['supplier_company_id'],
+                'contact_id' => (int) $application->data['contact_id'],
+            ));
+            if (!empty($result['error'])) throw new waException('Не удалось сохранить статус заявки', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+
+            $result = (new pb2bPrequalApplicationHistory())->save(array(
+                'application_id' => $application_id,
+                'action' => $decision->value,
+                'status_from' => $status,
+                'status_to' => $decided,
+                'actor_contact_id' => $actor->getId(),
+                'actor_company_id' => (int) $company->id,
+                'comment' => $comment,
+            ));
+            if (!empty($result['error'])) throw new waException('Не удалось сохранить историю заявки', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+
+            $model->query('COMMIT');
+        } catch (Throwable $e) {
+            $model->query('ROLLBACK');
+            throw $e;
+        }
     }
 
     private function validateConsents(pb2bPrequal $prequal, pb2bPrequalApplicationDto $dto): void
