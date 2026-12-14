@@ -13,7 +13,7 @@
                             <span class="supplier-tenders__search-icon" aria-hidden="true">
                                 <svg><use href="#icon-search"></use></svg>
                             </span>
-                            <input type="search" class="supplier-tenders__search-input js-tenders-search" placeholder="Ключевое слово, ИНН, МНН, CAS номер или номер процедуры" aria-label="Поиск тендеров">
+                            <input type="search" class="supplier-tenders__search-input js-tenders-search" placeholder="Название или номер процедуры" aria-label="Поиск тендеров">
                         </label>
                         <button type="button" class="supplier-tenders__advanced">
                             <span>Расширенный поиск</span>
@@ -24,6 +24,12 @@
                     </div>
                 </div>
                 <div class="supplier-tenders__facets">
+                    <select class="supplier-tenders__facet js-tenders-type" aria-label="Тип процедуры">
+                        <option value="">Все типы процедур</option>
+                        {foreach $tender_type_filters as $type}
+                            <option value="{$type.code|escape}">{$type.label|escape}</option>
+                        {/foreach}
+                    </select>
                     <button type="button" class="supplier-tenders__facet supplier-tenders__facet--tags">
                         <span class="supplier-tenders__facet-label">Добавить теги</span>
                         <svg aria-hidden="true"><use href="#icon-arrow-down"></use></svg>
@@ -50,33 +56,13 @@
         </div>
 
         <div class="buyer-tenders__body">
-            <div class="js-supplier-tenders-tabs">
-                {include file="html/cabinet/partials/tabs.html"
-                    tabs=[
-                        ['id' => 'all', 'label' => 'Все', 'count' => 0, 'active' => true],
-                        ['id' => 'participations', 'label' => 'Мои участия', 'count' => 0],
-                        ['id' => 'favorites', 'label' => 'Избранные', 'count' => 0]
-                    ]
-                    tabs_aria="Списки тендеров"
-                    tabs_size="large"
-                    tabs_count_class="js-tenders-tab-count"
-                    tabs_with_panels=false}
-            </div>
+            <div class="supplier-tenders__section-title">Все тендеры</div>
 
-            <div class="supplier-tenders__section-title js-tenders-section-title">Все тендеры</div>
-
-            <div class="buyer-tenders__list js-tenders-list">
-                {foreach $items as $item}
-                    {include file="html/cabinet/supplier/tender/partials/tender-card.html" item=$item}
-                {/foreach}
-            </div>
+            <div class="buyer-tenders__list js-tenders-list"></div>
 
             <div class="empty-container js-tenders-empty" style="display:none;">
                 <span class="icon"><svg><use href="#icon-info"></use></svg></span>
                 <span class="title js-tenders-empty-title">Нет доступных тендеров</span>
-                <span class="des js-tenders-empty-des">
-                    Здесь появятся открытые запросы цен в приёме заявок и закрытые, куда вас пригласили.
-                </span>
             </div>
         </div>
     </div>

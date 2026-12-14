@@ -247,13 +247,19 @@ class pb2bTender extends pb2bWaproObject
         return $methods;
     }
 
+    public function isVisibleToSupplier(): bool
+    {
+        if (!(int) $this->id || !empty($this->data['is_deleted'])) return false;
+        return in_array((int) ($this->data['status'] ?? 0), pb2bTenderStatus::supplierVisibleIds(), true);
+    }
+
     public function canEdit(): bool
     {
         if (!(int) $this->id || !empty($this->data['is_deleted']))  return false;
 
         $status = pb2bTenderStatus::tryFromId((int) ($this->data['status'] ?? 0));
         $type = pb2bTenderType::tryFromId((int) ($this->data['type'] ?? 0));
-        if ($status !== pb2bTenderStatus::DRAFT && !($type === pb2bTenderType::PRICE_REQUEST && $status === pb2bTenderStatus::ACCEPTING_APPLICATIONS)) {
+        if ($status !== pb2bTenderStatus::DRAFT && !($type === pb2bTenderType::PRICE_REQUEST && $status === pb2bTenderStatus::PUBLISHED)) {
             return false;
         }
         if ($status !== pb2bTenderStatus::DRAFT && $this->isReceptionDeadlinePassed()) {
@@ -456,7 +462,7 @@ class pb2bTender extends pb2bWaproObject
         $status = pb2bTenderStatus::tryFromId((int) ($this->data['status'] ?? 0));
 
         return $status === pb2bTenderStatus::OPENING_APPLICATIONS
-            || ($status === pb2bTenderStatus::ACCEPTING_APPLICATIONS && $this->isReceptionDeadlinePassed($now));
+            || ($status === pb2bTenderStatus::PUBLISHED && $this->isReceptionDeadlinePassed($now));
     }
 
     public function isReviewStarted(): bool

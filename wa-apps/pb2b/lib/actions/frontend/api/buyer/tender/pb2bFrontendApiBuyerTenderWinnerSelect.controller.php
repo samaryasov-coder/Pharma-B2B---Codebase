@@ -44,7 +44,7 @@ class pb2bFrontendApiBuyerTenderWinnerSelectController extends pb2bFrontendCabin
             );
         }
 
-        $this->response = $this->ok($state, 'Победитель выбран');
+        $this->success('Победитель выбран', $state);
     }
 
     /**

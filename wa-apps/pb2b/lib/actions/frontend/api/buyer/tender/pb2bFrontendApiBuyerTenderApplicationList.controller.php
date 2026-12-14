@@ -18,7 +18,7 @@ class pb2bFrontendApiBuyerTenderApplicationListController extends pb2bFrontendCa
         }
 
         $payload = $this->applicationService()->getForBuyer($tender_id, $this->tenderCompanyId());
-        $this->response = $this->ok(array(
+        $this->success('', array(
             'tender' => $payload['tender'] ?? null,
             'applications' => (array) ($payload['applications'] ?? array()),
             'prices_visible' => (int) ($payload['prices_visible'] ?? 0),

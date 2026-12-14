@@ -2,19 +2,12 @@
 
 class pb2bFrontendApiSupplierTenderSaveController extends pb2bFrontendCabinetController
 {
-    use pb2bFrontendApiSupplierTenderTrait;
-
     public function executeSupplier(): void
     {
-        $this->assertSupplierCompanySelected();
-
-        $this->response = $this->ok(
-            $this->applicationService()->save(
-                $this->requireTenderId(),
-                $this->supplierCompanyId(),
-                $this->applicationPayloadFromRequest()
-            ),
-            'Сохранено'
-        );
+        $this->success('Сохранено', (new pb2bTenderApplicationService())->save(
+            waRequest::param('id', 0, waRequest::TYPE_INT),
+            (int) $this->context->company()->id,
+            new pb2bTenderApplicationDto(waRequest::post('data', array(), waRequest::TYPE_ARRAY))
+        ));
     }
 }

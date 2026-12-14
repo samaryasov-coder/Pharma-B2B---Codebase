@@ -3,9 +3,7 @@
 enum pb2bTenderStatus: string
 {
     case DRAFT = 'draft';
-    case PENDING_APPROVAL = 'pending_approval';
     case PUBLISHED = 'published';
-    case ACCEPTING_APPLICATIONS = 'accepting_applications';
     case OPENING_APPLICATIONS = 'opening_applications';
     case REVIEW_AND_ADMISSION = 'review_and_admission';
     case REBIDDING = 'rebidding';
@@ -48,12 +46,16 @@ enum pb2bTenderStatus: string
         ), true);
     }
 
-    public static function isSupplierVisible(string $code): bool
+    public static function supplierVisibleIds(): array
     {
-        $status = self::tryFrom($code);
+        $ids = array_map(static fn(self $status): int => $status->id(), self::supplierVisible());
+        return array_values(array_filter($ids, static fn(int $id): bool => $id > 0));
+    }
 
-        return $status !== null && in_array($status, array(
-            self::ACCEPTING_APPLICATIONS,
+    private static function supplierVisible(): array
+    {
+        return array(
+            self::PUBLISHED,
             self::OPENING_APPLICATIONS,
             self::REVIEW_AND_ADMISSION,
             self::REBIDDING,
@@ -64,7 +66,7 @@ enum pb2bTenderStatus: string
             self::ARCHIVED,
             self::SUSPENDED,
             self::UNSUCCESSFUL,
-        ), true);
+        );
     }
 
     public static function isSupplierParticipationClosed(string $code): bool

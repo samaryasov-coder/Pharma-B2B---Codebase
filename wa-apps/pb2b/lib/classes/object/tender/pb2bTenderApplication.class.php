@@ -80,7 +80,7 @@ class pb2bTenderApplication extends pb2bWaproObject
     {
         return (int) $this->id > 0
             && (int) $this->data['tender_id'] === (int) $tender->id
-            && pb2bTenderStatus::tryFromId((int) $tender->data['status']) === pb2bTenderStatus::ACCEPTING_APPLICATIONS
+            && pb2bTenderStatus::tryFromId((int) $tender->data['status']) === pb2bTenderStatus::PUBLISHED
             && !$tender->isReceptionDeadlinePassed();
     }
 

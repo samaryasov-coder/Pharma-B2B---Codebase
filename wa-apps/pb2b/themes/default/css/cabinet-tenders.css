@@ -197,7 +197,7 @@
 
 .buyer-tender-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content max-content max-content minmax(14rem, 24rem) auto;
+    grid-template-columns: minmax(0, 1fr) max-content max-content max-content max-content auto;
     align-items: center;
     column-gap: 24px;
     row-gap: 16px;
@@ -217,7 +217,7 @@
     width: 100%;
     box-sizing: border-box;
     /* как в макете/списке: белая карточка, серые метрики; без колонки «⋯» */
-    grid-template-columns: minmax(0, 1fr) max-content max-content max-content minmax(14rem, 24rem);
+    grid-template-columns: minmax(0, 1fr) max-content max-content max-content max-content;
     cursor: default;
     margin: 0;
     background: var(--white, #fff);
@@ -230,11 +230,6 @@
 
 .buyer-tender-card--detail .buyer-tender-card__title {
     white-space: normal;
-}
-
-.buyer-tender-card--detail .buyer-tender-card__metric,
-.buyer-tender-card--detail .buyer-tender-card__deadline {
-    background: var(--gray-50);
 }
 
 .buyer-tender-card__main {
@@ -288,16 +283,16 @@
 }
 
 .buyer-tender-card__metric-label {
-    font: var(--text-font-p2);
+    font: var(--text-font-l2);
     font-weight: var(--font-weight-medium);
-    color: var(--gray-400);
+    color: var(--gray-500);
     white-space: nowrap;
 }
 
 .buyer-tender-card__metric-value {
-    font: var(--text-font-p1);
+    font: var(--text-font-h4);
     font-weight: var(--font-weight-medium);
-    color: var(--gray-900);
+    color: var(--black);
     white-space: nowrap;
 }
 
@@ -384,23 +379,6 @@
     align-items: center;
     max-width: 100%;
     gap: 12px 24px;
-}
-
-.buyer-tender-card--summary .buyer-tender-card__metric-label {
-    font: var(--text-font-l2);
-    font-weight: var(--font-weight-medium);
-    color: var(--gray-500);
-    white-space: normal;
-}
-
-.buyer-tender-card--summary .buyer-tender-card__metric-value {
-    font: var(--text-font-h4);
-    font-weight: var(--font-weight-medium);
-    color: var(--black);
-}
-
-.buyer-tender-card--summary .buyer-tender-card__metric-value.is-expired {
-    color: var(--gray-400);
 }
 
 /* —— Detail (карточка тендера) —— */

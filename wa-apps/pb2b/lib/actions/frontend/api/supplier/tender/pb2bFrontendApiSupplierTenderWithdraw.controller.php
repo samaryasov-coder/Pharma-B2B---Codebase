@@ -2,18 +2,11 @@
 
 class pb2bFrontendApiSupplierTenderWithdrawController extends pb2bFrontendCabinetController
 {
-    use pb2bFrontendApiSupplierTenderTrait;
-
     public function executeSupplier(): void
     {
-        $this->assertSupplierCompanySelected();
-
-        $this->response = $this->ok(
-            $this->applicationService()->withdraw(
-                $this->requireTenderId(),
-                $this->supplierCompanyId()
-            ),
-            'Заявка отозвана'
-        );
+        $this->success('Заявка отозвана', (new pb2bTenderApplicationService())->withdraw(
+            waRequest::param('id', 0, waRequest::TYPE_INT),
+            (int) $this->context->company()->id
+        ));
     }
 }

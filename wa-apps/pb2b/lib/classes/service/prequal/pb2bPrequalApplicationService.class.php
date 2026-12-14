@@ -140,6 +140,8 @@ class pb2bPrequalApplicationService
 
             $status = (int) $application->data['status'];
             if (!$prequal->canReviewApplications() || !pb2bPrequalApplication::canDecideStatus($status)) throw new waException('Решение по этой заявке сейчас недоступно', pb2bHttpStatus::CONFLICT);
+            $status_id = (new pb2bPrequalStatusService())->ensureReceptionStatus($prequal->data);
+            if (pb2bPrequalStatus::tryFromId($status_id) !== pb2bPrequalStatus::REVIEW) throw new waException('Решение по этой заявке сейчас недоступно', pb2bHttpStatus::CONFLICT);
             $items = $application->getItems();
             if (!$items) throw new waException('В заявке нет предметов квалификации', pb2bHttpStatus::CONFLICT);
 

@@ -7,7 +7,7 @@ class pb2bTenderSupplierApplicationPageService
     public function getSupplierPageData(int $tender_id, pb2bCompany $company): array
     {
         $service = new pb2bTenderApplicationService();
-        $notice = $service->getNotice($tender_id, (int) $company->id, false);
+        $notice = $service->getNotice($tender_id, (int) $company->id);
         $application = $notice['application'];
         if (!$application) {
             throw new waException('Заявка не найдена', pb2bHttpStatus::NOT_FOUND);

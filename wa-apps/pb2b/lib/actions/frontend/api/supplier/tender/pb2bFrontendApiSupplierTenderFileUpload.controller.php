@@ -2,25 +2,21 @@
 
 class pb2bFrontendApiSupplierTenderFileUploadController extends pb2bFrontendCabinetController
 {
-    use pb2bFrontendApiSupplierTenderTrait;
-
     public function executeSupplier(): void
     {
-        $this->assertSupplierCompanySelected();
-
-        $tender_id = $this->requireTenderId();
-        $result = $this->applicationService()->uploadFile(
+        $tender_id = waRequest::param('id', 0, waRequest::TYPE_INT);
+        $result = (new pb2bTenderApplicationService())->uploadFile(
             $tender_id,
-            $this->supplierCompanyId(),
+            (int) $this->context->company()->id,
             waRequest::file('file')
         );
 
-        $this->response = $this->ok(array(
+        $this->success('Файл загружен', array(
             'tender_id' => $tender_id,
             'file_link_id' => (int) ($result['file_link_id'] ?? 0),
             'filename' => (string) ($result['filename'] ?? ''),
             'size' => (int) ($result['size'] ?? 0),
             'ext' => (string) ($result['ext'] ?? ''),
-        ), 'Файл загружен');
+        ));
     }
 }

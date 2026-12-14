@@ -584,48 +584,132 @@
     $.Cabinet.registerPage('tenders', {
         root: null,
         search: '',
-        listTab: 'all',
-        tabs: null,
+        requestId: 0,
 
         init: function (root) {
+            if (this.root === root) return;
             this.root = root;
             this.search = '';
-            this.listTab = 'all';
             this.bindEvents();
-            this.applyFilters();
+            this.loadList();
+        },
+
+        loadList: function () {
+            const self = this;
+            const root = this.root;
+            const $root = $(root);
+            const requestId = ++this.requestId;
+            $root.find('.js-tenders-loading, .js-tenders-error').remove();
+            $root.find('.js-tenders-list, .js-tenders-empty').hide();
+            const $loading = $('<div class="js-tenders-loading">').text('Загрузка тендеров...');
+            const $error = $('<div class="js-tenders-error" role="alert">').hide();
+            $root.find('.js-tenders-list').before($loading, $error);
+
+            return $.fRequest({
+                url: '/api/supplier/tender/list/',
+                method: 'GET',
+                data: {search: this.search, type: $root.find('.js-tenders-type').val()},
+                showMessages: false,
+                onSuccess: function (reply) {
+                    if (requestId !== self.requestId || self.root !== root || !document.documentElement.contains(root)) return;
+                    $loading.remove();
+                    $error.remove();
+                    self.renderList(Array.isArray(reply.items) ? reply.items : []);
+                    self.updateListState();
+                },
+                onError: function (reply) {
+                    if (requestId !== self.requestId || self.root !== root || !document.documentElement.contains(root)) return;
+                    $loading.remove();
+                    $error.text(reply.message || 'Не удалось загрузить тендеры').show();
+                }
+            });
+        },
+
+        renderList: function (items) {
+            const $list = $(this.root).find('.js-tenders-list').empty();
+            const formatDate = function (value, withTime) {
+                const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+                if (!match || match[1] === '0000') return '—';
+                return match[3] + '.' + match[2] + '.' + match[1] + (withTime && match[4] ? ' в ' + match[4] + ':' + match[5] : '');
+            };
+            items.forEach(function (item) {
+                const type = item.type || {};
+                const status = item.status || {};
+                const isPrequal = type.code === 'prequalification';
+                const $card = $(
+                    '<article class="supplier-tender-card"><div class="supplier-tender-card__main">' +
+                    '<div class="supplier-tender-card__info"><div class="supplier-tender-card__date-row"><div class="supplier-tender-card__date-info">' +
+                    '<span class="supplier-tender-card__date js-date"></span><span class="supplier-tender-card__date-dot js-category-dot" aria-hidden="true"></span><span class="supplier-tender-card__date js-category"></span></div>' +
+                    '<span class="badge badge--shared badge--medium js-status"></span></div><div class="supplier-tender-card__heading"><div class="supplier-tender-card__titles">' +
+                    '<h3 class="supplier-tender-card__title"></h3><div class="supplier-tender-card__number"></div></div><div class="supplier-tender-card__tags"></div></div></div>' +
+                    '<div class="supplier-tender-card__place"><div class="supplier-tender-card__place-row js-city-row"><span class="supplier-tender-card__place-label">Город:</span> <span class="supplier-tender-card__place-value js-city"></span></div>' +
+                    '<div class="supplier-tender-card__place-row supplier-tender-card__place-row--org"><div class="supplier-tender-card__org"><span class="supplier-tender-card__place-label">Организатор:</span> <span class="supplier-tender-card__place-value js-organizer"></span></div></div></div></div>' +
+                    '<div class="supplier-tender-card__side"><div class="supplier-tender-card__offer"><div class="supplier-tender-card__price"><span class="supplier-tender-card__side-label">Начальная цена контракта</span><span class="supplier-tender-card__price-value"></span></div>' +
+                    '<div class="supplier-tender-card__deadline"><span class="supplier-tender-card__side-label">Окончание приема заявок</span><div class="supplier-tender-card__deadline-row"><span class="supplier-tender-card__deadline-value"></span></div></div></div>' +
+                    '<button type="button" class="supplier-tender-card__fav" aria-label="Добавить в избранное"><svg aria-hidden="true"><use href="#icon-star"></use></svg></button></div></article>'
+                );
+                $card.attr({
+                    'data-id': parseInt(item.id, 10) || 0,
+                    'data-type': type.code || '',
+                    'data-has-application': item.has_application ? '1' : '0',
+                    'data-application-submitted': item.application_status === 'submitted' ? '1' : '0'
+                });
+                $card.find('.js-date').text('Дата публикации: ' + formatDate(item.published_at, false));
+                const categories = item.categories || [];
+                const categoryLabel = categories.length === 1 ? 'Категория: ' : 'Категории: ';
+                $card.find('.js-category').text(categoryLabel + categories.join(', ')).toggle(categories.length > 0);
+                $card.find('.js-category-dot').toggle(categories.length > 0);
+                $card.find('.js-status').addClass(['neutral', 'disabled', 'success', 'brand', 'info', 'warning', 'error'].includes(status.tone) ? status.tone : 'info').text(status.name || '—');
+                $card.find('.supplier-tender-card__title').text(item.title || 'Без названия');
+                $card.find('.supplier-tender-card__number').text((type.name || 'Тендер') + (item.number ? ' №' + item.number : ''));
+                const requirements = [];
+                if (!isPrequal && Number(item.requires_prequalification)) requirements.push('Требуется предварительная квалификация');
+                if (!isPrequal && Number(item.approval_required)) requirements.push('Требуется одобрение поставщика');
+                requirements.forEach(function (requirement) {
+                    const $badge = $('<span class="badge badge--shared badge--medium neutral badge--tag badge--outline"><span class="badge__leading" aria-hidden="true"><svg><use href="#icon-alert"></use></svg></span><span class="badge__text"></span></span>');
+                    $badge.find('.badge__text').text(requirement);
+                    $card.find('.supplier-tender-card__tags').append($badge);
+                });
+                $card.find('.js-city-row, .supplier-tender-card__price').toggle(!isPrequal);
+                $card.find('.js-city').text(item.city || '—');
+                const organizer = item.organizer_type && item.organizer
+                    ? item.organizer_type + ' "' + item.organizer + '"'
+                    : item.organizer || '—';
+                $card.find('.js-organizer').text(organizer);
+                const budget = Number(item.budget);
+                $card.find('.supplier-tender-card__price-value').text(!Number(item.hide_initial_price) && budget > 0 ? budget.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽' : 'Не указан');
+                $card.find('.supplier-tender-card__deadline-value').text(formatDate(item.end_at, true));
+                $list.append($card);
+            });
         },
 
         bindEvents: function () {
             const self = this;
             const $root = $(this.root);
 
-            this.tabs = new TabsManager({
-                container: $root.find('.js-supplier-tenders-tabs'),
-                defaultTab: 'all',
-                onChange: function ({ tab }) {
-                    self.listTab = String(tab || 'all');
-                    self.applyFilters();
-                }
-            });
-
             let searchTimer = null;
             const $reset = $root.find('.js-tenders-filters-reset');
-            $root.find('.js-tenders-search').on('input', function () {
-                const value = String($(this).val() || '');
-                $reset.prop('disabled', !value.trim());
+            const $search = $root.find('.js-tenders-search');
+            const $type = $root.find('.js-tenders-type');
+            const reload = function () {
+                if (self.root !== $root[0]) return;
+                self.search = String($search.val() || '').trim();
+                $reset.prop('disabled', !self.search && !$type.val());
+                self.loadList();
+            };
+            $search.on('input', function () {
                 clearTimeout(searchTimer);
-                searchTimer = setTimeout(function () {
-                    self.search = value;
-                    self.applyFilters();
-                }, 200);
+                searchTimer = setTimeout(reload, 200);
             });
-
+            $type.on('change', function () {
+                clearTimeout(searchTimer);
+                reload();
+            });
             $reset.on('click', function () {
                 clearTimeout(searchTimer);
-                $root.find('.js-tenders-search').val('');
-                self.search = '';
-                $reset.prop('disabled', true);
-                self.applyFilters();
+                $search.val('');
+                $type.val('');
+                reload();
             });
 
             $root.find('.js-tenders-list').on('click', '.supplier-tender-card__fav', function (event) {
@@ -641,52 +725,23 @@
                 const hasApp = $(this).attr('data-has-application') === '1';
                 const submitted = $(this).attr('data-application-submitted') === '1';
                 const base = '/cabinet/supplier/tender/' + id + '/';
-                window.location.href = hasApp && (submitted || self.listTab === 'participations')
+                window.location.href = hasApp && submitted
                     ? base + 'application/' : base;
             });
         },
 
-        applyFilters: function () {
+        updateListState: function () {
             const $root = $(this.root);
-            const query = String(this.search || '').trim().toLowerCase();
-            let allCount = 0;
-            let participationCount = 0;
-            let visibleCount = 0;
-            const self = this;
-
-            $root.find('.supplier-tender-card').each(function () {
-                const $card = $(this);
-                const matches = !query || String($card.attr('data-search') || '').toLowerCase().indexOf(query) !== -1;
-                const hasApplication = $card.attr('data-has-application') === '1';
-                if (matches) {
-                    allCount++;
-                    if (hasApplication) participationCount++;
-                }
-                const visible = matches && (self.listTab === 'all' || (self.listTab === 'participations' && hasApplication));
-                $card.toggle(visible);
-                if (visible) visibleCount++;
-            });
-
-            $root.find('.js-tenders-tab-count[data-tab="all"]').text(String(allCount));
-            $root.find('.js-tenders-tab-count[data-tab="participations"]').text(String(participationCount));
-            $root.find('.js-tenders-tab-count[data-tab="favorites"]').text('0');
-            const titles = { all: 'Все тендеры', participations: 'Активные участия', favorites: 'Избранные тендеры' };
-            $root.find('.js-tenders-section-title').text(titles[this.listTab] || titles.all);
-            $root.find('.js-tenders-list').toggle(visibleCount > 0);
-            $root.find('.js-tenders-empty').toggle(visibleCount === 0);
-            if (visibleCount) return;
+            const hasItems = $root.find('.supplier-tender-card').length > 0;
+            $root.find('.js-tenders-list').toggle(hasItems);
+            $root.find('.js-tenders-empty').toggle(!hasItems);
+            if (hasItems) return;
 
             let title = 'Нет доступных тендеров';
             let description = 'Здесь появятся открытые запросы цен в приёме заявок и закрытые, куда вас пригласили.';
-            if (query) {
+            if (this.search || $root.find('.js-tenders-type').val()) {
                 title = 'Ничего не найдено';
-                description = 'Измените поисковый запрос.';
-            } else if (this.listTab === 'favorites') {
-                title = 'Нет избранных тендеров';
-                description = 'В избранном пока нет тендеров. Отметьте карточку звёздочкой в списке «Все».';
-            } else if (this.listTab === 'participations') {
-                title = 'Нет активных участий';
-                description = 'Здесь появятся тендеры, в которых вы уже создали заявку.';
+                description = 'Измените название, номер или тип процедуры.';
             }
             $root.find('.js-tenders-empty-title').text(title);
             $root.find('.js-tenders-empty-des').text(description);

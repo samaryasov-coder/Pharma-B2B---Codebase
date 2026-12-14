@@ -32,10 +32,10 @@ class pb2bFrontendApiBuyerTenderApplicationDecisionController extends pb2bFronte
             $payload
         );
 
-        $this->response = $this->ok(array(
+        $this->success('Решение сохранено', array(
             'tender' => $result['tender'] ?? null,
             'application' => $result['application'] ?? null,
             'prices_visible' => (int) ($result['prices_visible'] ?? 0),
-        ), 'Решение сохранено');
+        ));
     }
 }

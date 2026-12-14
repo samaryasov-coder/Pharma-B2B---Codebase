@@ -18,66 +18,18 @@ class pb2bTenderApplicationService extends pb2bBaseService
     // Просмотр тендеров и заявки поставщиком
 
     /**
-     * @return list<array{tender: array, application: ?array}>
-     * @throws waException
-     */
-    public function listForSupplier(int $company_id): array
-    {
-        $company = $this->getSupplierCompanyWithAssert($company_id);
-        $this->openDueReception();
-        $tenders = $this->candidateTendersForSupplier((int) $company->id);
-        if (!$tenders) {
-            return array();
-        }
-        $tender_ids = array_map(static fn(pb2bTender $tender): int => (int) $tender->id, $tenders);
-        $filters = array('col' => array(
-            'supplier_company_id' => array('value' => (int) $company->id),
-            'tender_id' => array('simile' => 'IN', 'value' => $tender_ids),
-        ));
-        $applications = (new pb2bTenderApplicationCollection($filters))->getCollection(array(
-            'key' => 'tender_id',
-            'select' => array('id' => null, 'tender_id' => null),
-        ));
-        $invitations = (new pb2bTenderInvitationCollection($filters))->getCollection(array(
-            'key' => 'tender_id',
-            'select' => array('tender_id' => null),
-        ));
-
-        $out = array();
-        foreach ($tenders as $tender) {
-            $tender_id = (int) $tender->id;
-            if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, isset($invitations[$tender_id]))) {
-                continue;
-            }
-            $application = isset($applications[$tender_id])
-                ? new pb2bTenderApplication((int) $applications[$tender_id]['id'])
-                : null;
-            $out[] = array(
-                'tender' => pb2bTenderResource::make($tender)->forSupplier()->resolve(),
-                'application' => $application
-                    ? $this->serializeApplication($application, false, true, false, array('supplier' => $company->data))
-                    : null,
-                'card' => $this->supplierListCard($tender),
-            );
-        }
-
-        return $out;
-    }
-
-    /**
      * @return array{tender: array, items: array, documents: array, criteria: array, application: ?array, gates: array}
      * @throws waException
      */
-    public function getNotice(int $tender_id, int $company_id, bool $sync_reception = true): array
+    public function getNotice(int $tender_id, int $company_id): array
     {
         $company = $this->getSupplierCompanyWithAssert($company_id);
         $tender = $this->getTenderWithAssert($tender_id);
         $has_invitation = !empty($tender->data['is_private'])
             && $tender->hasInvitationFromSupplier((int) $company->id);
-        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation)) {
+        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation) || !$tender->isVisibleToSupplier()) {
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
-        if ($sync_reception) $this->statusService->ensureReceptionOpen($tender);
         $application = $tender->getApplicationBySupplier((int) $company->id);
         if ($application) {
             if (!pb2bTenderApplicationPolicy::view($application, $company)) {
@@ -100,12 +52,12 @@ class pb2bTenderApplicationService extends pb2bBaseService
     // Поэтапное создание и сохранение заявки
 
     /**
-     * @param array<string, mixed> $payload
      * @return array{tender: array, application: array, gates: array}
      * @throws waException
      */
-    public function save(int $tender_id, int $company_id, array $payload): array
+    public function save(int $tender_id, int $company_id, pb2bTenderApplicationDto $dto): array
     {
+        $payload = $dto->toArray();
         $step = $payload['step'] ?? null;
         $is_nonprice = $step === pb2bTenderParticipationStep::NON_PRICE->value;
         if (!$is_nonprice && $step !== pb2bTenderParticipationStep::PROPOSAL->value) {
@@ -723,7 +675,6 @@ class pb2bTenderApplicationService extends pb2bBaseService
             }
         }
 
-        $this->statusService->ensureReceptionOpen($tender);
         $prices_visible = pb2bTenderStatus::isBuyerPriceVisible(pb2bTenderStatus::tryFromId((int) $tender->data['status'])?->value ?? '');
         return array(
             'tender' => pb2bTenderResource::make($tender)->resolve(),
@@ -1351,62 +1302,11 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
     // Данные и права поставщика
 
-    /**
-     * Поля карточки списка, которых нет в общем resource тендера.
-     *
-     * @return array{
-     *   organizer: string,
-     *   city: string,
-     *   category: string,
-     *   mnn: list<string>,
-     *   requires_prequalification: int
-     * }
-     */
-    private function supplierListCard(pb2bTender $tender): array
-    {
-        $row = $tender->data;
-        $organizer = '';
-        $organizer_id = (int) ($row['organizer_company_id'] ?? 0);
-        if ($organizer_id > 0) {
-            $company = new pb2bCompany($organizer_id);
-            if ((int) $company->id) {
-                $organizer = trim($company->getFullName());
-            }
-        }
-
-        $mnn = array();
-        $classifier_rows = $tender->getClassifiers();
-        $classifiers = pb2bTenderClassifierResource::collection($classifier_rows);
-        $summary = pb2bTenderSummaryHelper::supplierNotice($tender->getItems(), $classifier_rows);
-        foreach ($classifiers as $classifier) {
-            if (!is_array($classifier)) {
-                continue;
-            }
-            $name = trim((string) ($classifier['classifier_name'] ?? ''));
-            if ($name === '') {
-                continue;
-            }
-            $code = (string) ($classifier['classifier_type_code'] ?? '');
-            if ($code === 'esklp' && count($mnn) < 2) {
-                $mnn[] = $name;
-            }
-        }
-
-        return array(
-            'organizer' => $organizer,
-            'city' => $summary['place'],
-            'category' => $summary['category'],
-            'mnn' => array_values($mnn),
-            'requires_prequalification' => (int) ($row['past_prequal_tender_id'] ?? 0) > 0 ? 1 : 0,
-        );
-    }
-
     private function getTenderAcceptingApplication(int $tender_id, pb2bCompany $company): pb2bTender
     {
         $tender = $this->getTenderWithAssert($tender_id);
         $has_invitation = !empty($tender->data['is_private']) && $tender->hasInvitationFromSupplier((int) $company->id);
-        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation)) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        $this->statusService->ensureReceptionOpen($tender);
+        if (!pb2bTenderPolicy::apply($tender, $company, $has_invitation) || !$tender->isVisibleToSupplier()) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         $this->assertReceptionOpen($tender);
         $this->assertBeforeDeadline($tender);
 
@@ -1415,7 +1315,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
     private function assertReceptionOpen(pb2bTender $tender): void
     {
-        if (pb2bTenderStatus::tryFromId((int) $tender->data['status']) !== pb2bTenderStatus::ACCEPTING_APPLICATIONS) {
+        if (pb2bTenderStatus::tryFromId((int) $tender->data['status']) !== pb2bTenderStatus::PUBLISHED) {
             throw new waException('Приём заявок закрыт', pb2bHttpStatus::CONFLICT);
         }
     }
@@ -1429,20 +1329,26 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
     public function canEdit(pb2bTenderApplication $application, pb2bTender $tender, pb2bCompany $company): bool
     {
+        if (!$company->id || !$company->isSupplier()) return false;
+
         $has_invitation = !empty($tender->data['is_private'])
             && $tender->hasInvitationFromSupplier((int) $company->id);
 
         return pb2bTenderPolicy::apply($tender, $company, $has_invitation)
+            && $tender->isVisibleToSupplier()
             && pb2bTenderApplicationPolicy::update($application, $company)
             && $application->canEdit($tender);
     }
 
     public function canWithdraw(pb2bTenderApplication $application, pb2bTender $tender, pb2bCompany $company): bool
     {
+        if (!$company->id || !$company->isSupplier()) return false;
+
         $has_invitation = !empty($tender->data['is_private'])
             && $tender->hasInvitationFromSupplier((int) $company->id);
 
         return pb2bTenderPolicy::apply($tender, $company, $has_invitation)
+            && $tender->isVisibleToSupplier()
             && pb2bTenderApplicationPolicy::withdraw($application, $company)
             && $application->canWithdraw($tender);
     }
@@ -1769,72 +1675,6 @@ class pb2bTenderApplicationService extends pb2bBaseService
     }
 
     // Выборка тендеров и расчёт рейтинга
-
-    /**
-     * @return list<pb2bTender>
-     */
-    private function candidateTendersForSupplier(int $supplier_company_id): array
-    {
-        $accepting_applications_id = pb2bTenderStatus::ACCEPTING_APPLICATIONS->id();
-        $published_status_id = pb2bTenderStatus::PUBLISHED->id();
-
-        $model = new pb2bTenderModel();
-        // Актуальные по времени сверху: дедлайн не прошёл → приём/опубликован → ближайший end_at.
-        $rows = $model->query(
-            'SELECT id FROM pb2b_tender
-             WHERE IFNULL(is_deleted, 0) = 0
-               AND organizer_company_id <> i:supplier_id
-             ORDER BY
-               CASE
-                 WHEN end_at IS NULL OR end_at = \'0000-00-00 00:00:00\' OR end_at > NOW() THEN 0
-                 ELSE 1
-               END ASC,
-               CASE
-                 WHEN status = i:accepting_applications_id THEN 0
-                 WHEN status = i:published_status_id THEN 1
-                 ELSE 2
-               END ASC,
-               CASE
-                 WHEN end_at IS NULL OR end_at = \'0000-00-00 00:00:00\' THEN 1
-                 ELSE 0
-               END ASC,
-               end_at ASC,
-               id DESC',
-            array(
-                'supplier_id' => $supplier_company_id,
-                'accepting_applications_id' => $accepting_applications_id,
-                'published_status_id' => $published_status_id,
-            )
-        )->fetchAll();
-        $out = array();
-        foreach (is_array($rows) ? $rows : array() as $row) {
-            $tender = new pb2bTender((int) ($row['id'] ?? 0));
-            if ((int) $tender->id) {
-                $this->statusService->ensureReceptionOpen($tender);
-                $out[] = $tender;
-            }
-        }
-
-        return $out;
-    }
-
-    private function openDueReception(): void
-    {
-        $published_id = pb2bTenderStatus::PUBLISHED->id();
-        if ($published_id <= 0) {
-            return;
-        }
-        $rows = (new pb2bTenderModel())->query(
-            'SELECT id FROM pb2b_tender WHERE status = ? AND IFNULL(is_deleted, 0) = 0',
-            $published_id
-        )->fetchAll();
-        foreach (is_array($rows) ? $rows : array() as $row) {
-            $tender = new pb2bTender((int) ($row['id'] ?? 0));
-            if ((int) $tender->id) {
-                $this->statusService->ensureReceptionOpen($tender);
-            }
-        }
-    }
 
     private function comparisonTotals(array $items): array
     {

@@ -2,6 +2,95 @@
 
 class pb2bTenderCollection extends pb2bWaproCollection
 {
+    protected function addWhereSupplierList(array $filters): void
+    {
+        $invitations = new pb2bTenderInvitationModel();
+        $invitations->setWhere(array(
+            'supplier_company_id' => array('value' => $filters['company_id']),
+        ));
+        $invitations->setSelect(array('tender_id' => null));
+
+        $this->model->setJoin(array(
+            array(
+                'right' => new pb2bCompanyModel(),
+                'type' => 'LEFT',
+                'as' => 'C',
+                'on' => array('organizer_company_id' => 'id'),
+            ),
+            array(
+                'right' => new pb2bTenderApplicationModel(),
+                'type' => 'LEFT',
+                'as' => 'A',
+                'on' => array(
+                    'id' => 'tender_id',
+                    'supplier_company_id' => array('value' => (int) $filters['company_id']),
+                ),
+            ),
+        ));
+
+        $unavailable_tenders = new pb2bTenderModel();
+        $unavailable_tenders->setSelect(array('id' => null));
+        $unavailable_tenders->setWhere(array(
+            'is_deleted' => array('simile' => 'NOT IN', 'value' => array(0)),
+            'is_private' => array('simile' => 'NOT IN', 'value' => array(0)),
+            'id' => array('simile' => 'NOT IN', 'value' => array('sub' => $invitations)),
+        ), array(array(
+            'logic' => 'OR',
+            'fields' => array(
+                'is_deleted' => 1,
+                array(
+                    'logic' => 'AND',
+                    'fields' => array('is_private' => 1, 'id' => 1),
+                ),
+            ),
+        )));
+
+        $visible_status_ids = pb2bTenderStatus::supplierVisibleIds();
+
+        $where = array(
+            'organizer_company_id' => array('simile' => '!=', 'value' => $filters['company_id']),
+            'id' => array('simile' => 'NOT IN', 'value' => array('sub' => $unavailable_tenders)),
+            'status' => array('simile' => 'IN', 'value' => $visible_status_ids ?: array(-1)),
+        );
+        $logic = array('organizer_company_id' => 1, 'id' => 1, 'status' => 1);
+
+        if ($filters['type'] !== null) {
+            $type = pb2bTenderType::tryFrom($filters['type']);
+            $where['type'] = array('value' => $type?->id() ?: -1);
+            $logic['type'] = 1;
+        }
+
+        if ($filters['search'] !== '') {
+            $search = '%' . strtr($filters['search'], array('\\' => '\\\\', '%' => '\\%', '_' => '\\_')) . '%';
+            $where['title'] = array('simile' => 'LIKE', 'value' => $search);
+            $where['number'] = array('simile' => 'LIKE', 'value' => $search);
+            $logic[] = array('logic' => 'OR', 'fields' => array('title' => 1, 'number' => 1));
+        }
+
+        $this->model->addWhere($where, $logic);
+    }
+
+    protected function includeCategories(array &$items, array $ids): void
+    {
+        $where = array('tender_id' => array('simile' => 'IN', 'value' => $ids));
+        $classifiers = (new pb2bTenderClassifierCollection(array('supplierCategories' => $where)))->getCollection(array(
+            'key' => false,
+            'select' => array(
+                'tender_id' => null,
+                array('field' => 'name', 'table' => 'C', 'as' => 'category_name'),
+            ),
+            'order' => array('classifier_type' => 'ASC', 'classifier_id' => 'ASC'),
+        ));
+
+        foreach ($classifiers as $classifier) {
+            $id = (int) $classifier['tender_id'];
+            $name = trim((string) ($classifier['category_name'] ?? ''));
+            if ($name !== '') {
+                $items[$id]['categories'][] = $name;
+            }
+        }
+    }
+
     public function getDataTable(array $params): array
     {
         $params['config'] = array(

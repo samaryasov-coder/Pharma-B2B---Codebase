@@ -37,8 +37,7 @@ class pb2bPrequal extends pb2bWaproObject
         $status = pb2bPrequalStatus::tryFromId((int) ($this->data['status'] ?? 0));
         $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow')))->format('Y-m-d H:i:s');
 
-        return in_array($status, array(pb2bPrequalStatus::PUBLISHED, pb2bPrequalStatus::ACCEPTING_APPLICATIONS), true)
-            && ($this->data['accept_start_datetime'] ?? '') <= $now
+        return $status === pb2bPrequalStatus::PUBLISHED
             && ($this->data['accept_end_datetime'] ?? '') > $now;
     }
 
@@ -50,7 +49,7 @@ class pb2bPrequal extends pb2bWaproObject
         $end = $this->data['accept_end_datetime'] ?? '';
         $now = (new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow')))->format('Y-m-d H:i:s');
 
-        return in_array($status, array(pb2bPrequalStatus::PUBLISHED, pb2bPrequalStatus::ACCEPTING_APPLICATIONS), true)
+        return $status === pb2bPrequalStatus::PUBLISHED
             && $end && $end <= $now;
     }
 

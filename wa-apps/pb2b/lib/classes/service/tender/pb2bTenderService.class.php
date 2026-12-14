@@ -28,6 +28,68 @@ class pb2bTenderService extends pb2bBaseService
         return $tender;
     }
 
+    public function getTenderFromBuyer(int $tender_id, pb2bCompany $company): pb2bTender
+    {
+        $tender = $this->getTenderWithAssert($tender_id);
+        if (!pb2bTenderPolicy::view($tender, $company)) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
+
+        return $tender;
+    }
+
+    /** Возвращает процедуры, доступные поставщику. */
+    public function listFromSupplier(pb2bCompany $company, pb2bSupplierTenderListDto $dto): array
+    {
+        $items = array();
+
+        if ($dto->type !== pb2bTenderType::PREQUALIFICATION->value) {
+            $tenders = (new pb2bTenderCollection(array(
+                'supplierList' => array(
+                    'company_id' => (int) $company->id,
+                    'type' => $dto->type,
+                    'search' => $dto->search,
+                ),
+            )))->getCollection(array(
+                'key' => 'id',
+                'includes' => array('categories'),
+                'select' => array(
+                    'id' => null,
+                    'title' => null,
+                    'number' => null,
+                    'type' => null,
+                    'status' => null,
+                    'organizer_company_id' => null,
+                    'is_private' => null,
+                    'published_at' => null,
+                    'create_datetime' => null,
+                    'end_at' => null,
+                    'approval_required' => null,
+                    'hide_initial_price' => null,
+                    'budget' => null,
+                    'past_prequal_tender_id' => null,
+                    array('field' => 'name', 'table' => 'C', 'as' => 'organizer_name'),
+                    array('field' => 'company_type', 'table' => 'C', 'as' => 'organizer_company_type'),
+                    array('field' => 'type_organization', 'table' => 'C', 'as' => 'organizer_organization_type'),
+                    array('field' => 'id', 'table' => 'A', 'as' => 'application_id'),
+                    array('field' => 'status', 'table' => 'A', 'as' => 'application_status'),
+                ),
+                'order' => array('published_at' => 'DESC', 'id' => 'DESC'),
+            ));
+            $items = array_values($tenders);
+        }
+
+        if ($dto->type === null || $dto->type === pb2bTenderType::PREQUALIFICATION->value) {
+            $items = array_merge($items, (new pb2bPrequalService())->listFromSupplier($company, $dto));
+        }
+
+        usort($items, static function (array $first, array $second): int {
+            $first_date = ($first['published_at'] ?? null) ?: ($first['create_datetime'] ?? '');
+            $second_date = ($second['published_at'] ?? null) ?: ($second['create_datetime'] ?? '');
+            return strcmp((string) $second_date, (string) $first_date);
+        });
+
+        return $items;
+    }
+
     public function listFromBuyer(pb2bCompany $company, array $filters = array()): array
     {
         $rows = (new pb2bTenderCollection())->getBuyerList((int) $company->id, $filters);
@@ -50,17 +112,7 @@ class pb2bTenderService extends pb2bBaseService
         return $rows;
     }
 
-    public function getTenderFromBuyer(int $tender_id, pb2bCompany $company): pb2bTender
-    {
-        $tender = $this->getTenderWithAssert($tender_id);
-        if (!pb2bTenderPolicy::view($tender, $company)) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-
-        // меняет состояние тендера. Для ЗЦ в статусе «Опубликован», если время начала уже наступило или не задано, переводит его в «Приём заявок»
-        // нужно перенести на cli
-        $this->statusService->ensureReceptionOpen($tender);
-
-        return $tender;
-    }
+   
 
     public function getBuyerOverview(int $tender_id, pb2bCompany $company): array
     {
@@ -97,15 +149,15 @@ class pb2bTenderService extends pb2bBaseService
         );
     }
 
-    /** Получает тендер, доступный поставщику, и обновляет статус приёма. */
+    /** Получает тендер, доступный поставщику. */
     public function getFromSupplier(int $tender_id, pb2bCompany $company): pb2bTender
     {
         $tender = $this->getTenderWithAssert($tender_id);
+        if (!$company->id || !$company->isSupplier()) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         $has_invitation = !empty($tender->data['is_private']) && $tender->hasInvitationFromSupplier((int) $company->id);
-        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation))  {
+        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation) || !$tender->isVisibleToSupplier()) {
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
-        $this->statusService->ensureReceptionOpen($tender);
         if (!empty($tender->data['hide_initial_price'])) {
             $tender = clone $tender;
             $tender->setField('budget', null);
@@ -896,7 +948,7 @@ class pb2bTenderService extends pb2bBaseService
     }
 
     /**
-     * После end_at: accepting_applications → opening_applications → review_and_admission.
+     * После end_at: published → opening_applications → review_and_admission.
      * Идемпотентно, если рассмотрение уже начато. В evaluation не переводит.
      *
      * @return array{
@@ -931,7 +983,7 @@ class pb2bTenderService extends pb2bBaseService
             : 'Начало рассмотрения заявок';
 
         // После открытия заявок (кроме догоняющего перехода) — 200 без смены статуса.
-        if ($status !== pb2bTenderStatus::ACCEPTING_APPLICATIONS
+        if ($status !== pb2bTenderStatus::PUBLISHED
             && $status !== pb2bTenderStatus::OPENING_APPLICATIONS) {
             if ($tender->isReviewStarted()) {
                 $payload = $this->startReviewPayload($tender);
@@ -954,7 +1006,7 @@ class pb2bTenderService extends pb2bBaseService
             throw new waException('Статусы рассмотрения не настроены', pb2bHttpStatus::BAD_REQUEST);
         }
 
-        if ($status === pb2bTenderStatus::ACCEPTING_APPLICATIONS) {
+        if ($status === pb2bTenderStatus::PUBLISHED) {
             if (!$tender->canStartReview()) {
                 throw new waException(
                     'Приём заявок ещё не закончен',

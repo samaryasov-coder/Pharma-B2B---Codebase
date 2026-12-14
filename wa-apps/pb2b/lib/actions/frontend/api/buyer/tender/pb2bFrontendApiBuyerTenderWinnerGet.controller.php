@@ -22,6 +22,6 @@ class pb2bFrontendApiBuyerTenderWinnerGetController extends pb2bFrontendCabinetC
             $this->tenderCompanyId()
         );
 
-        $this->response = $this->ok($state);
+        $this->success('', $state);
     }
 }

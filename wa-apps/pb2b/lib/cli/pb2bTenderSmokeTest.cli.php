@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Smoke для тендеров ЗЦ: таблицы, фасады, create→items→publish → accepting_applications,
+ * Smoke для тендеров ЗЦ: таблицы, фасады, create→items→publish → published,
  * persist черновика заявки и строки цены.
  */
 class pb2bTenderSmokeTestCli extends waCliController
@@ -174,8 +174,8 @@ class pb2bTenderSmokeTestCli extends waCliController
             && (float) ($open['items'][0]['price_per_unit'] ?? 0) === 55.5
         );
         $this->assert(
-            'Buyer prices hidden in accepting_applications',
-            !pb2bTenderApplicationResource::isBuyerPriceVisible(pb2bTenderStatus::ACCEPTING_APPLICATIONS->value)
+            'Buyer prices hidden in published',
+            !pb2bTenderApplicationResource::isBuyerPriceVisible(pb2bTenderStatus::PUBLISHED->value)
         );
         $this->assert(
             'Buyer prices visible after opening applications',
@@ -310,8 +310,8 @@ class pb2bTenderSmokeTestCli extends waCliController
             $statuses = (array) pb2bWaproHelper::getConfigOption('tender_statuses', 'id');
             $status_code = (string) ($statuses[(int) ($published->data['status'] ?? 0)]['code'] ?? '');
             $this->assert(
-                'Publish status is accepting_applications',
-                $status_code === pb2bTenderStatus::ACCEPTING_APPLICATIONS->value,
+                'Publish status is published',
+                $status_code === pb2bTenderStatus::PUBLISHED->value,
                 $status_code
             );
 
@@ -1021,11 +1021,6 @@ class pb2bTenderSmokeTestCli extends waCliController
                 'pb2bFrontendApiBuyerTenderWinnerGetController',
                 $tender_id,
                 array()
-            );
-            $this->assert(
-                'GET winner error=false',
-                isset($get['error']) && $get['error'] === false,
-                json_encode($get)
             );
             $this->assert(
                 'GET winner mode=none',

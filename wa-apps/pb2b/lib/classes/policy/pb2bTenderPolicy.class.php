@@ -56,60 +56,18 @@ class pb2bTenderPolicy
 
     public static function viewAsSupplier(pb2bTender $tender, pb2bCompany $company, bool $has_invitation): bool
     {
-        return self::supplierCanAccess($tender, $company, $has_invitation);
+        return self::viewSupplierData($tender->data, $company, $has_invitation);
+    }
+
+    public static function viewSupplierData(array $tender, pb2bCompany $company, bool $has_invitation): bool
+    {
+        return (int) ($tender['organizer_company_id'] ?? 0) !== (int) $company->id
+            && (empty($tender['is_private']) || $has_invitation);
     }
 
     public static function apply(pb2bTender $tender, pb2bCompany $company, bool $has_invitation): bool
     {
-        return self::supplierCanAccess($tender, $company, $has_invitation);
-    }
-
-    private static function supplierCanAccess(pb2bTender $tender, pb2bCompany $company, bool $has_invitation): bool
-    {
-        if ((int) $company->id <= 0 || !(int) $tender->id) return false;
-        if (!$company->isSupplier()) return false;
-
-        $row = self::tenderRow($tender);
-        if ($row === array()) {
-            return false;
-        }
-        if (!empty($row['is_deleted'])) {
-            return false;
-        }
-        if ((int) ($row['organizer_company_id'] ?? 0) === (int) $company->id) {
-            return false;
-        }
-        if (!self::isSupplierVisibleStatus(self::statusCode($row))) {
-            return false;
-        }
-        if (empty($row['is_private'])) {
-            return true;
-        }
-
-        return $has_invitation;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function tenderRow(pb2bTender $tender): array
-    {
-        $data = $tender->data;
-
-        return is_array($data) ? $data : array();
-    }
-
-    private static function statusCode(array $row): string
-    {
-        $statuses = (array) pb2bWaproHelper::getConfigOption('tender_statuses', 'id');
-        $status_id = (int) ($row['status'] ?? 0);
-
-        return (string) ($statuses[$status_id]['code'] ?? '');
-    }
-
-    private static function isSupplierVisibleStatus(string $code): bool
-    {
-        return pb2bTenderStatus::isSupplierVisible($code);
+        return self::viewAsSupplier($tender, $company, $has_invitation);
     }
 
     private static function ownsActive(pb2bTender $tender, pb2bCompany $company): bool

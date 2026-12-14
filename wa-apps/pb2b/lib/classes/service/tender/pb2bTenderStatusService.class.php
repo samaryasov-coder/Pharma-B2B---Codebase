@@ -95,13 +95,6 @@ class pb2bTenderStatusService
         $current_id = (int) ($tender->data['status'] ?? 0);
         $current_code = (string) ($statuses_by_id[$current_id]['code'] ?? '');
 
-        if ($current_code === pb2bTenderStatus::PENDING_APPROVAL->value) {
-            return array(
-                'error' => false,
-                'status_id' => pb2bTenderStatus::PUBLISHED->id(),
-            );
-        }
-
         if ($current_code === pb2bTenderStatus::DRAFT->value) {
             return array(
                 'error' => false,
@@ -123,67 +116,7 @@ class pb2bTenderStatusService
             return $resolved;
         }
 
-        $result = $this->transition($tender, (int) $resolved['status_id'], $reason, $actor);
-        if (!empty($result['error'])) {
-            return $result;
-        }
-
-        $reception = $this->ensureReceptionOpen($tender, $reason, $actor);
-        if (!empty($reception['error'])) {
-            return $reception;
-        }
-        if (empty($reception['skipped'])) {
-            return $reception;
-        }
-
-        return $result;
-    }
-
-    /**
-     * ЗЦ после публикации: published → accepting_applications, если start_at уже наступил.
-     * TODO: Перенести автоматический вызов из методов чтения в CLI-команду открытия приёма.
-     *
-     * @return array{error:bool,skipped?:bool,message?:string,from_status?:int,to_status?:int,item?:array}
-     */
-    public function ensureReceptionOpen(pb2bTender $tender, ?string $reason = null, ?waContact $actor = null): array
-    {
-        if ($this->typeCode($tender) !== pb2bTenderType::PRICE_REQUEST->value) {
-            return array('error' => false, 'skipped' => true);
-        }
-        if ($this->statusCode($tender) !== pb2bTenderStatus::PUBLISHED->value) {
-            return array('error' => false, 'skipped' => true);
-        }
-
-        $start_at = trim((string) ($tender->data['start_at'] ?? ''));
-        if ($start_at !== '' && strpos($start_at, '0000-00-00') !== 0 && strtotime($start_at) > time()) {
-            return array('error' => false, 'skipped' => true);
-        }
-
-        $accepting_applications_id = pb2bTenderStatus::ACCEPTING_APPLICATIONS->id();
-        if ($accepting_applications_id <= 0) {
-            return array('error' => true, 'message' => 'Статус приёма заявок не настроен');
-        }
-
-        return $this->transition(
-            $tender,
-            $accepting_applications_id,
-            $reason ?: 'Автоматическое открытие приёма заявок',
-            $actor
-        );
-    }
-
-    private function typeCode(pb2bTender $tender): string
-    {
-        $types = (array) pb2bWaproHelper::getConfigOption('tender_types', 'id');
-
-        return (string) ($types[(int) ($tender->data['type'] ?? 0)]['code'] ?? '');
-    }
-
-    private function statusCode(pb2bTender $tender): string
-    {
-        $statuses = (array) pb2bWaproHelper::getConfigOption('tender_statuses', 'id');
-
-        return (string) ($statuses[(int) ($tender->data['status'] ?? 0)]['code'] ?? '');
+        return $this->transition($tender, (int) $resolved['status_id'], $reason, $actor);
     }
 
     private function isAllowedTransition(int $from_status_id, int $to_status_id): bool
@@ -211,10 +144,8 @@ class pb2bTenderStatusService
         $to_code = (string) ($statuses_by_id[$to_status_id]['code'] ?? '');
 
         $is_initial_publish = $from_code === pb2bTenderStatus::DRAFT->value
-            && in_array($to_code, array(pb2bTenderStatus::PUBLISHED->value, pb2bTenderStatus::PENDING_APPROVAL->value), true);
-        $is_approval_publish = $from_code === pb2bTenderStatus::PENDING_APPROVAL->value
             && $to_code === pb2bTenderStatus::PUBLISHED->value;
-        if (!$is_initial_publish && !$is_approval_publish) {
+        if (!$is_initial_publish) {
             return null;
         }
 

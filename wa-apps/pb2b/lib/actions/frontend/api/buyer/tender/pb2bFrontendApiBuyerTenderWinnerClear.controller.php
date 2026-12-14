@@ -25,6 +25,6 @@ class pb2bFrontendApiBuyerTenderWinnerClearController extends pb2bFrontendCabine
             $this->tenderCompanyId()
         );
 
-        $this->response = $this->ok($state, 'Выбор победителя сброшен');
+        $this->success('Выбор победителя сброшен', $state);
     }
 }

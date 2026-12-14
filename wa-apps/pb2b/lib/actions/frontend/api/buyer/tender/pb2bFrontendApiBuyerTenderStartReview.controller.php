@@ -2,7 +2,7 @@
 
 /**
  * POST api/buyer/tender/<id>/start-review/
- * После end_at: accepting_applications → opening_applications → review_and_admission.
+ * После end_at: published → opening_applications → review_and_admission.
  */
 class pb2bFrontendApiBuyerTenderStartReviewController extends pb2bFrontendCabinetController
 {
@@ -28,6 +28,6 @@ class pb2bFrontendApiBuyerTenderStartReviewController extends pb2bFrontendCabine
             wa()->getUser()
         );
 
-        $this->response = $this->ok($result, 'Рассмотрение заявок начато');
+        $this->success('Рассмотрение заявок начато', $result);
     }
 }

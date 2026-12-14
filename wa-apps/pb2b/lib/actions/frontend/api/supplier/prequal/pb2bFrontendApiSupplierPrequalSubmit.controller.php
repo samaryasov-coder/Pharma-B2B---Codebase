@@ -4,8 +4,6 @@ class pb2bFrontendApiSupplierPrequalSubmitController extends pb2bFrontendCabinet
 {
     protected function executeSupplier(): void
     {
-        if (waRequest::method() !== 'post') throw new waException('Отправка заявки требует POST', pb2bHttpStatus::METHOD_NOT_ALLOWED);
-
         $dto = new pb2bPrequalApplicationDto(array(
             'documents' => iterator_to_array(waRequest::file('documents')),
             'audit_consent' => waRequest::post('audit_consent', 0, waRequest::TYPE_INT),

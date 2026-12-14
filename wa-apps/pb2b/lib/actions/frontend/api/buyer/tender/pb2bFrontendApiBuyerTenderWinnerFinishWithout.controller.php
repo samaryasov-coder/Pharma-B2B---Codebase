@@ -28,6 +28,6 @@ class pb2bFrontendApiBuyerTenderWinnerFinishWithoutController extends pb2bFronte
             wa()->getUser()
         );
 
-        $this->response = $this->ok($result, 'Процедура завершена без победителя');
+        $this->success('Процедура завершена без победителя', $result);
     }
 }

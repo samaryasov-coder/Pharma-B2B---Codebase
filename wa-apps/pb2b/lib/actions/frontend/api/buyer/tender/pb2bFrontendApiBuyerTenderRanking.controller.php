@@ -22,6 +22,6 @@ class pb2bFrontendApiBuyerTenderRankingController extends pb2bFrontendCabinetCon
             $this->tenderCompanyId()
         );
 
-        $this->response = $this->ok($ranking);
+        $this->success('', $ranking);
     }
 }

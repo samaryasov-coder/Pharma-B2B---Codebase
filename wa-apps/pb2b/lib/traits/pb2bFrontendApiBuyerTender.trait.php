@@ -32,20 +32,6 @@ trait pb2bFrontendApiBuyerTenderTrait
     }
 
     /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    protected function ok(array $payload, string $message = ''): array
-    {
-        $out = array_merge(array('error' => false), $payload);
-        if ($message !== '') {
-            $out['message'] = $message;
-        }
-
-        return $out;
-    }
-
-    /**
      * Поля тендера из POST: либо вложенный data[], либо плоские ключи (без id/step).
      */
     protected function tenderDtoPayloadFromRequest(): array

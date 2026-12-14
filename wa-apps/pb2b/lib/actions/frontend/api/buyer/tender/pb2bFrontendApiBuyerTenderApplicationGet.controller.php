@@ -22,7 +22,7 @@ class pb2bFrontendApiBuyerTenderApplicationGetController extends pb2bFrontendCab
             ->withDocuments($application->getDocuments())
             ->withCriteria($application->getCriteria());
 
-        $this->response = $this->ok($offer->buyerOffer(
+        $this->success('', $offer->buyerOffer(
             $tender,
             new pb2bCompany((int) $application->data['supplier_company_id']),
             $tender->getItems(),

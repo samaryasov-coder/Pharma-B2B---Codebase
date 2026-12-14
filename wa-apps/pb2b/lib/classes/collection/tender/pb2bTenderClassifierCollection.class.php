@@ -9,6 +9,24 @@ class pb2bTenderClassifierCollection extends pb2bWaproCollection
         parent::__construct($hash);
     }
 
+    protected function addWhereSupplierCategories(array $where): void
+    {
+        $types = (array) pb2bWaproHelper::getConfigOption('tender_classifier_types', 'code');
+        $this->model->setJoin(array(array(
+            'right' => new pb2bCategoryModel(),
+            'as' => 'C',
+            'type' => 'LEFT',
+            'on' => array(
+                'classifier_id' => array('table' => $this->model->getTableName(), 'value' => array('table' => 'C', 'field' => 'id')),
+                'classifier_type' => array(
+                    'table' => $this->model->getTableName(),
+                    'value' => (int) ($types['category']['id'] ?? 0),
+                ),
+            ),
+        )));
+        $this->model->addWhere($where);
+    }
+
     public function getByTenderId(int $tender_id): array
     {
         if ($tender_id <= 0) return array();

@@ -28,6 +28,6 @@ class pb2bFrontendApiBuyerTenderWinnerCompleteController extends pb2bFrontendCab
             wa()->getUser()
         );
 
-        $this->response = $this->ok($result, 'Выбор победителя завершён');
+        $this->success('Выбор победителя завершён', $result);
     }
 }
