@@ -80,7 +80,7 @@ class pb2bTenderApplication extends pb2bWaproObject
         return $this->getStatusCode() === self::STATUS_DRAFT || $this->isSubmitted();
     }
 
-    //TODO переделать под системный дизайн код 
+    //TODO переделать под системный дизайн код
     private function canChangeInTender(pb2bTender $tender): bool
     {
         return (int) $this->id > 0

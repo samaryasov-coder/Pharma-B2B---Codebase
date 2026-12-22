@@ -27,7 +27,7 @@ class pb2bTender extends pb2bWaproObject
         ));
     }
 
-    //выдаёт свою компанию организатора 
+    //выдаёт свою компанию организатора
     public function getOrganizer(): ?pb2bCompany
     {
         $company = new pb2bCompany((int) ($this->data['organizer_company_id'] ?? 0));
@@ -63,7 +63,7 @@ class pb2bTender extends pb2bWaproObject
     {
         return (new pb2bTenderInvitationCollection())->getByTenderId((int) $this->id);
     }
-    
+
     public function getCriteria(): array
     {
         return (new pb2bTenderCriterionCollection())->getByTenderId((int) $this->id);
@@ -253,7 +253,7 @@ class pb2bTender extends pb2bWaproObject
         return $counts[pb2bTenderApplication::STATUS_SUBMITTED] + $counts[pb2bTenderApplication::STATUS_WITHDRAWN] === 0;
     }
 
-    
+
 
     // проверка есть ли у этого тендера эта приглашённая компания
     public function hasInvitationFromSupplier(int $company_id): bool
@@ -399,7 +399,7 @@ class pb2bTender extends pb2bWaproObject
         $data['retendering_enabled'] = 0;
         $data['itemized_enabled'] = 0;
     }
-   // TODO это не должно тут быть!! 
+   // TODO это не должно тут быть!!
     public function findDuplicateNumber(string $number, int $organizer_company_id): bool
     {
         if ($number === '' || $organizer_company_id <= 0) {
@@ -416,9 +416,9 @@ class pb2bTender extends pb2bWaproObject
         return (int) $row['id'] !== (int) $this->id;
     }
 
-    // winnerSelection // TODO для этого всего же есть конфиг или словарь должен быть ну и гадость 
+    // winnerSelection // TODO для этого всего же есть конфиг или словарь должен быть ну и гадость
 
-    // TODO переделать 
+    // TODO переделать
     /** Codes словаря tender_winner_selection_modes (в БД — id). */
     public static function winnerSelectionModeIdToCode(int $id): string
     {
@@ -431,7 +431,7 @@ class pb2bTender extends pb2bWaproObject
         return $code !== '' ? $code : 'none';
     }
 
-    // TODO переделать 
+    // TODO переделать
     /**
      * Code → id словаря. Неизвестный / пустой code → 0 (сервис отдаёт 400).
      */

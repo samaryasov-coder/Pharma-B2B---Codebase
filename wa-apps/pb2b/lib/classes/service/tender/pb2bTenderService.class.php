@@ -221,7 +221,7 @@ class pb2bTenderService extends pb2bBaseService
     }
 
     /** Возвращает процедуры, покупателя */
-    // TODO переделать также как у поставщика через коллекцию нормально 
+    // TODO переделать также как у поставщика через коллекцию нормально
     public function listFromBuyer(pb2bCompany $company, array $filters = array()): array
     {
         $rows = (new pb2bTenderCollection())->getBuyerList((int) $company->id, $filters);

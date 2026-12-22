@@ -14,8 +14,8 @@ class pb2bTenderApplicationService extends pb2bBaseService
         $this->statusService = $statusService ?? new pb2bTenderStatusService();
         $this->fileStorageService = $fileStorageService ?? new pb2bFileStorageService();
     }
-    
-    // создание пустого шаблона 
+
+    // создание пустого шаблона
 
     private function getApplicationWithAssert(int $application_id): pb2bTenderApplication
     {
@@ -23,7 +23,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         if (!(int) $application->id)  throw new waException('Заявка не найдена', pb2bHttpStatus::NOT_FOUND);
         return $application;
     }
-    
+
     private function createDraft(pb2bTender $tender, pb2bCompany $company, ?int $request_id = null): pb2bTenderApplication
     {
         $tender_row = $tender->data;
@@ -47,7 +47,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
         return $application;
     }
-    
+
     // сохранение не ценовых критериев
     public function saveCriteriaFromSupplier(int $tender_id, pb2bCompany $company, array $answers): array
     {
@@ -91,7 +91,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
         foreach ($remaining as $answer) {
             $deleted = $answer->delete();
-            if (!empty($deleted['error'])) 
+            if (!empty($deleted['error']))
                 throw new waException((string) ($deleted['message'] ?? 'Не удалось удалить ответ на критерий'), pb2bHttpStatus::BAD_REQUEST);
         }
 
@@ -100,14 +100,14 @@ class pb2bTenderApplicationService extends pb2bBaseService
             $answer = $saved_answers[(int) $criterion->id] ?? null;
             if (!$criterion->isSatisfiedBy($answer)) throw new waException('Заполните обязательные неценовые критерии', pb2bHttpStatus::BAD_REQUEST);
         }
-        
+
         $saved = $application->markCriteriaCompleted();
         if (!empty($saved['error'])) throw new waException((string) ($saved['message'] ?? 'Не удалось отметить критерии заполненными'), pb2bHttpStatus::BAD_REQUEST);
 
         return $this->getParticipation($tender_id, $company);
     }
 
-    // получаем все шаги в создании запроса на участие в тендере 
+    // получаем все шаги в создании запроса на участие в тендере
     public function getParticipation(int $tender_id, pb2bCompany $company): array
     {
         $tender = (new pb2bTenderService())->getTenderFromSupplier($tender_id, $company);
@@ -174,7 +174,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         );
     }
 
-    // блок с одобрением 
+    // блок с одобрением
     public function getParticipationApproval(int $tender_id, pb2bCompany $company): array
     {
         $tender = (new pb2bTenderService())->getTenderFromSupplier($tender_id, $company);
@@ -207,13 +207,13 @@ class pb2bTenderApplicationService extends pb2bBaseService
         );
     }
 
-    // блок с предквалом 
+    // блок с предквалом
     public function getParticipationQualification(int $tender_id, pb2bCompany $company): array
     {
         throw new waException('Этап недоступен', pb2bHttpStatus::BAD_REQUEST);
     }
 
-    // TODO переделать 
+    // TODO переделать
     private function isProposalAvailable(pb2bTender $tender, pb2bCompany $company, ?pb2bTenderApplication $application): bool
     {
         if ($application && !$application->canEdit()) return false;
@@ -225,7 +225,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         ) !== null;
     }
 
-    // блок с позициями  
+    // блок с позициями
     public function getParticipationPositions(int $tender_id, pb2bCompany $company): array
     {
         $tender = (new pb2bTenderService())->getTenderFromSupplier($tender_id, $company);
@@ -254,7 +254,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
         );
     }
 
-    // блок с документами  
+    // блок с документами
     public function getParticipationDocuments(int $tender_id, pb2bCompany $company): array
     {
         $tender = (new pb2bTenderService())->getTenderFromSupplier($tender_id, $company);
@@ -1181,7 +1181,7 @@ class pb2bTenderApplicationService extends pb2bBaseService
 
     // Общие загрузчики и проверки
 
-   
+
 
     // Решения по заявке
 
