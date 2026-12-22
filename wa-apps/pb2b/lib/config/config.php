@@ -287,6 +287,7 @@ return [
         'docflow_request_item' => [
             'fields' => [
                 'request_id' => ['type' => 'int', 'name' => 'ID процесса', 'nullable' => false, 'required' => true],
+                'template_item_id' => array('type' => 'int', 'name' => 'ID элемента шаблона', 'nullable' => true, 'required' => false),
                 'reviewer_name' => ['name' => 'Название документа от проверяющего', 'type' => 'string', 'nullable' => false, 'required' => true, 'max_length' => 255],
                 'reviewer_comment' => ['name' => 'Комментарий проверяющего', 'type' => 'string', 'nullable' => true, 'required' => false],
                 'sample_file_id' => ['type' => 'int', 'name' => 'ID файла шаблона', 'nullable' => true, 'required' => false],
@@ -342,10 +343,13 @@ return [
                 'start_at' => ['type' => 'datetime', 'name' => 'Начало', 'nullable' => true, 'required' => false],
                 'end_at' => ['type' => 'datetime', 'name' => 'Окончание', 'nullable' => true, 'required' => false],
                 'opening_at' => ['type' => 'datetime', 'name' => 'Вскрытие', 'nullable' => true, 'required' => false],
-                'budget' => ['type' => 'decimal', 'name' => 'Бюджет', 'nullable' => true, 'required' => false],
+                'total_price_with_vat' => array('type' => 'decimal', 'name' => 'Итого с НДС', 'nullable' => true, 'required' => false),
+                'total_price_without_vat' => array('type' => 'decimal', 'name' => 'Сумма без НДС', 'nullable' => true, 'required' => false),
+                'vat_amount' => array('type' => 'decimal', 'name' => 'Сумма НДС', 'nullable' => true, 'required' => false),
                 'currency' => ['type' => 'string', 'name' => 'Валюта', 'nullable' => true, 'required' => false, 'max_length' => 3],
                 'payment_terms' => ['type' => 'text', 'name' => 'Условия оплаты', 'nullable' => true, 'required' => false],
                 'delivery_terms' => ['type' => 'text', 'name' => 'Условия поставки', 'nullable' => true, 'required' => false],
+                'primary_address_id' => array('type' => 'int', 'name' => 'Основной адрес доставки', 'nullable' => true, 'required' => false, 'min' => 1),
                 'single_supplier_company_id' => ['type' => 'int', 'name' => 'ID поставщика (ЕП)', 'nullable' => true, 'required' => false],
                 'single_supplier_reason' => ['type' => 'text', 'name' => 'Обоснование ЕП', 'nullable' => true, 'required' => false],
                 'prequal_validity_months' => ['type' => 'int', 'name' => 'Срок ПК, мес.', 'nullable' => true, 'required' => false],
@@ -362,6 +366,22 @@ return [
             ],
             'cases' => ['тендер', 'тендера', 'тендеру', 'тендер', 'тендером', 'тендере', 'тендеры', 'тендеров', 'тендерам', 'тендеры', 'тендерами', 'тендерах'],
         ],
+
+        'address' => array(
+            'fields' => array(
+                'entity_type' => array('type' => 'string', 'name' => 'Тип владельца адреса', 'nullable' => false, 'required' => true, 'max_length' => 32),
+                'entity_id' => array('type' => 'int', 'name' => 'ID владельца адреса', 'nullable' => false, 'required' => true, 'min' => 1),
+                'postal_code' => array('type' => 'string', 'name' => 'Индекс', 'nullable' => true, 'required' => false, 'max_length' => 20),
+                'country' => array('type' => 'string', 'name' => 'Страна', 'nullable' => true, 'required' => false, 'max_length' => 100),
+                'region' => array('type' => 'string', 'name' => 'Регион', 'nullable' => true, 'required' => false, 'max_length' => 255),
+                'locality' => array('type' => 'string', 'name' => 'Населённый пункт', 'nullable' => true, 'required' => false, 'max_length' => 255),
+                'street' => array('type' => 'string', 'name' => 'Улица', 'nullable' => true, 'required' => false, 'max_length' => 255),
+                'house' => array('type' => 'string', 'name' => 'Дом', 'nullable' => true, 'required' => false, 'max_length' => 50),
+                'building' => array('type' => 'string', 'name' => 'Корпус или строение', 'nullable' => true, 'required' => false, 'max_length' => 50),
+                'office' => array('type' => 'string', 'name' => 'Квартира или офис', 'nullable' => true, 'required' => false, 'max_length' => 50),
+            ),
+            'cases' => array('адрес', 'адреса', 'адресу', 'адрес', 'адресом', 'адресе', 'адреса', 'адресов', 'адресам', 'адреса', 'адресами', 'адресах'),
+        ),
 
         'tenderInvitation' => array(
             'fields' => array(
@@ -404,7 +424,11 @@ return [
                 'name' => ['type' => 'string', 'name' => 'Наименование позиции', 'nullable' => false, 'required' => true, 'max_length' => 255],
                 'qty' => ['type' => 'decimal', 'name' => 'Количество', 'nullable' => false, 'required' => true],
                 'unit' => ['type' => 'string', 'name' => 'Единица измерения', 'nullable' => true, 'required' => false, 'max_length' => 32],
-                'max_price_no_vat' => ['type' => 'decimal', 'name' => 'Макс. цена без НДС', 'nullable' => true, 'required' => false],
+                'price_without_vat' => ['type' => 'decimal', 'name' => 'Макс. цена без НДС', 'nullable' => true, 'required' => false],
+                'price_with_vat' => array('type' => 'decimal', 'name' => 'Цена за единицу с НДС', 'nullable' => true, 'required' => false),
+                'total_price_without_vat' => array('type' => 'decimal', 'name' => 'Сумма без НДС', 'nullable' => true, 'required' => false),
+                'vat_amount' => array('type' => 'decimal', 'name' => 'Сумма НДС', 'nullable' => true, 'required' => false),
+                'total_price_with_vat' => array('type' => 'decimal', 'name' => 'Сумма с НДС', 'nullable' => true, 'required' => false),
                 'vat_rate' => ['type' => 'string', 'name' => 'Ставка НДС', 'nullable' => true, 'required' => false, 'max_length' => 16],
                 'delivery_place' => ['type' => 'string', 'name' => 'Место поставки', 'nullable' => true, 'required' => false, 'max_length' => 255],
                 'comment' => ['type' => 'text', 'name' => 'Комментарий', 'nullable' => true, 'required' => false],
@@ -433,8 +457,8 @@ return [
                 'tender_id' => ['type' => 'int', 'name' => 'ID тендера', 'nullable' => false, 'required' => true],
                 'supplier_company_id' => ['type' => 'int', 'name' => 'ID компании-поставщика', 'nullable' => false, 'required' => true],
                 'status' => ['type' => 'string', 'name' => 'Статус заявки', 'nullable' => false, 'required' => true, 'max_length' => 32],
-                'nonprice_done' => ['type' => 'checkbox', 'name' => 'Неценовые заполнены', 'nullable' => true, 'required' => false],
-                'approval_status' => ['type' => 'string', 'name' => 'Одобрение', 'nullable' => false, 'required' => true, 'max_length' => 32],
+                'criteria_status' => ['type' => 'int', 'name' => 'Неценовые заполнены', 'nullable' => true, 'required' => false],
+                'docflow_request_id' => ['type' => 'int', 'name' => 'ID запроса Docflow', 'nullable' => true, 'required' => false],
                 'qualification_status' => ['type' => 'string', 'name' => 'Квалификация', 'nullable' => false, 'required' => true, 'max_length' => 32],
                 'admission_status' => ['type' => 'string', 'name' => 'Допуск', 'nullable' => false, 'required' => true, 'max_length' => 32],
                 'approval_comment' => ['type' => 'text', 'name' => 'Комментарий одобрения', 'nullable' => true, 'required' => false],
@@ -453,10 +477,12 @@ return [
             'fields' => [
                 'application_id' => ['type' => 'int', 'name' => 'ID заявки', 'nullable' => false, 'required' => true],
                 'tender_item_id' => ['type' => 'int', 'name' => 'ID позиции извещения', 'nullable' => false, 'required' => true],
+                'name' => array('type' => 'string', 'name' => 'Наименование позиции', 'nullable' => true, 'required' => false, 'max_length' => 255),
                 'qty' => ['type' => 'decimal', 'name' => 'Количество (снимок)', 'nullable' => true, 'required' => false],
                 'unit' => ['type' => 'string', 'name' => 'Единица (снимок)', 'nullable' => true, 'required' => false, 'max_length' => 32],
                 'price_per_unit' => ['type' => 'decimal', 'name' => 'Цена за единицу', 'nullable' => true, 'required' => false],
                 'vat_rate' => ['type' => 'string', 'name' => 'Ставка НДС', 'nullable' => true, 'required' => false, 'max_length' => 16],
+                'comment' => array('type' => 'string', 'name' => 'Комментарий', 'nullable' => true, 'required' => false, 'max_length' => 200),
                 'is_winner' => ['type' => 'checkbox', 'name' => 'Победитель позиции', 'nullable' => true, 'required' => false],
                 'sort' => ['type' => 'int', 'name' => 'Сортировка', 'nullable' => true, 'required' => false],
             ],
@@ -803,17 +829,6 @@ return [
     'tender_document_kinds' => [
         1 => ['id' => 1, 'code' => 'tech_spec', 'name' => 'Техническое задание'],
         2 => ['id' => 2, 'code' => 'requirement', 'name' => 'Запрашиваемый документ'],
-    ],
-    /** status в pb2b_tender_application — строковый code, не id tender_statuses. */
-    'tender_application_statuses' => [
-        1 => ['id' => 1, 'code' => 'draft', 'name' => 'Черновик', 'tone' => 'info'],
-        2 => ['id' => 2, 'code' => 'submitted', 'name' => 'Подана', 'tone' => 'success'],
-        3 => ['id' => 3, 'code' => 'withdrawn', 'name' => 'Отозвана', 'tone' => 'error'],
-    ],
-    'tender_application_status_transitions' => [
-        'draft' => ['submitted', 'withdrawn'],
-        'submitted' => ['withdrawn'],
-        'withdrawn' => [],
     ],
     'tender_application_approval_statuses' => [
         1 => ['id' => 1, 'code' => 'pending', 'name' => 'Ожидает'],

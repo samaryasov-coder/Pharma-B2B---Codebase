@@ -74,7 +74,7 @@
                                 },
 
                                 processResults: function(data) {
-                                    return data.data;
+                                    return data.payload;
                                 },
 
                                 cache: true
@@ -114,7 +114,7 @@
                                         results: [
                                             {
                                                 text: "Наименования созданных документов",
-                                                children: data.data.results
+                                                children: data.payload.results
                                             }
                                         ]
                                     };
@@ -192,7 +192,8 @@
                 deferLoading: 0,
                 ajax: {
                     url: '/api/buyer/docflow/template/list/',
-                    type: 'GET'
+                    type: 'GET',
+                    dataSrc: 'payload'
                 },
                 columnDefs: [
                     ...$.Cabinet.getBaseColumnDefs(),
@@ -251,7 +252,8 @@
                 deferLoading: 0,
                 ajax: {
                     url: '/api/buyer/docflow/request/list/',
-                    type: 'GET'
+                    type: 'GET',
+                    dataSrc: 'payload'
                 },
                 columnDefs: [
                     ...$.Cabinet.getBaseColumnDefs(),
@@ -359,20 +361,7 @@
                 });
             });
 
-            self.$approveRequest.click(function () {
-                $.DialogManager.confirm({
-                    type: 'success',
-                    title: 'Утвердить заявку?',
-                    message: 'Компания получит статус одобренного поставщика.',
-                    confirmText: 'Утвердить',
-                    width: 560,
-                    ajaxSubmitUrl: '/api/buyer/docflow/request/approve/',
-                    ajaxSubmitData: {id: self.id},
-                    onConfirm: () => {
-                        $.Cabinet.htmxReload();
-                    }
-                });
-            });
+            self.$approveRequest.click(() => self.approveRequestAction(self.id));
 
             self.$deleteRequest.click(function () {
                 $.DialogManager.confirm({
@@ -389,17 +378,31 @@
                 });
             });
 
-            self.$rejectRequest.click(this.rejectRequestAction.bind(this));
+            self.$rejectRequest.click(() => self.rejectRequestAction(self.id));
         },
 
-        rejectRequestAction: function (){
-            const self = this;
+        approveRequestAction: function (requestId) {
+            $.DialogManager.confirm({
+                type: 'success',
+                title: 'Одобрить поставщика?',
+                message: 'Компания получит статус одобренного поставщика.',
+                confirmText: 'Утвердить',
+                width: 560,
+                ajaxSubmitUrl: '/api/buyer/docflow/request/approve/',
+                ajaxSubmitData: {id: requestId},
+                onConfirm: () => {
+                    $.Cabinet.htmxReload();
+                }
+            });
+        },
+
+        rejectRequestAction: function (requestId){
             var dialog = new $.DialogManager({
                 url: `/cabinet/buyer/request/form/reject/`,
                 width: '570px',
                 method: 'POST',
                 data: {
-                    request_id: this.id
+                    request_id: requestId
                 },
                 onOpen: function($container) {
                     const $form = $container.find('form');
@@ -408,6 +411,8 @@
                         const $file = $(this).closest('.file-item');
                         const $comment = $file.find('.file-comment');
 
+                        $button.prop('disabled', !$form.find('.file-checkbox:checked').length);
+                        $comment.find('textarea').prop('required', this.checked);
                         if (this.checked) {
                             $comment.stop().slideDown(200);
                         } else {
@@ -438,10 +443,15 @@
                             url: '/api/buyer/docflow/request/reject/',
                             method: 'POST',
                             data: {
-                                id: self.id,
+                                id: requestId,
                                 files: files
                             },
-                            button: $button
+                            global: false,
+                            button: $button,
+                            onSuccess: () => {
+                                dialog.close();
+                                $.Cabinet.htmxReload();
+                            }
                         });
                     });
                 }
@@ -455,7 +465,8 @@
                 deferLoading: 0,
                 ajax: {
                     url: `/api/buyer/docflow/request/${self.id}/template/list/`,
-                    type: 'GET'
+                    type: 'GET',
+                    dataSrc: 'payload'
                 },
                 columnDefs: [
                     ...$.Cabinet.getBaseColumnDefs(),
@@ -478,7 +489,8 @@
                 deferLoading: 0,
                 ajax: {
                     url: `/api/buyer/docflow/request/${self.id}/document/list/`,
-                    type: 'GET'
+                    type: 'GET',
+                    dataSrc: 'payload'
                 },
                 columnDefs: [
                     ...$.Cabinet.getBaseColumnDefs(),
@@ -949,10 +961,7 @@
             this.selectedDocId = '';
             this.lotsActiveTab = 'lots';
             this.lotsPreviewMode = false;
-            this.lotNmc = '0';
-            this.lotVatRate = '20%';
             this.lotIdSeq = 0;
-            this.budgetActionsHidden = false;
             this.invitationSelected = [];
 
             $root.find('.js-tender-id').val(String(this.tenderId));
@@ -1050,6 +1059,13 @@
             }
         },
 
+        updateOrganizerNamesAvailability: function () {
+            const $root = $(this.root);
+            const enabled = $root.find('.js-field-hide-prices').is(':checked')
+                && $root.find('input[name="rank_prices"][value="yes"]').is(':checked');
+            $root.find('.js-field-organizer-sees-names').prop('disabled', !enabled).closest('label').toggle(enabled);
+        },
+
         bindFormEvents: function () {
             const self = this;
             const $root = $(this.root);
@@ -1091,6 +1107,10 @@
 
             $root.find('.js-field-hide-prices').change(function () {
                 $root.find('.js-hide-prices-options').toggleClass('visible', $(this).is(':checked'));
+                self.updateOrganizerNamesAvailability();
+            });
+            $root.find('input[name="rank_prices"]').change(function () {
+                self.updateOrganizerNamesAvailability();
             });
 
             $root.off('click.stepValidationDismiss', '.js-step-validation-dismiss')
@@ -1353,17 +1373,16 @@
 
             $root.off('click.addDeliveryAddress', '.js-add-delivery-address')
                 .on('click.addDeliveryAddress', '.js-add-delivery-address', function () {
+                    self.appendDeliveryAddress({}, false);
+                });
+            $root.off('click.removeDeliveryAddress', '.js-remove-delivery-address')
+                .on('click.removeDeliveryAddress', '.js-remove-delivery-address', function () {
                     const $list = $root.find('.js-delivery-address-list');
-                    const $item = $(`
-                        <div class="tender-form-list__item js-payment-list-item">
-                            <div class="tender-form-textarea">
-                                <textarea class="js-delivery-address" name="delivery_addresses[]" maxlength="500" rows="3" placeholder="Индекс, Страна Область, населенный пункт, Улица, дом, Строение/корпус, квартира/офис"></textarea>
-                                <div class="tender-form-textarea__counter char-counter">0/500</div>
-                            </div>
-                        </div>
-                    `);
-                    $list.append($item);
-                    syncCharCounter($item.find('textarea'));
+                    $(this).closest('.js-delivery-address').remove();
+                    if (!$list.children().length) self.appendDeliveryAddress({}, true);
+                    if (!$list.find('.js-primary-address:checked').length) {
+                        $list.find('.js-primary-address').first().prop('checked', true);
+                    }
                 });
 
             $root.off('click.addTenderContact', '.js-add-tender-contact')
@@ -1391,16 +1410,39 @@
                 });
         },
 
+        appendDeliveryAddress: function (address, isPrimary) {
+            const $root = $(this.root);
+            const template = $root.find('.js-delivery-address-template')[0];
+            if (!template) return;
+            const $list = $root.find('.js-delivery-address-list');
+            const $item = $(template.content.firstElementChild.cloneNode(true));
+            $item.data('addressId', Number(address.id) || 0);
+            $item.find('[data-address-field]').each(function () {
+                $(this).val(address[this.dataset.addressField] || '');
+            });
+            $item.find('.js-primary-address').prop('checked', isPrimary);
+            $list.append($item);
+        },
+
+        renderDeliveryAddresses: function (addresses, primaryId, legacyAddress) {
+            const $root = $(this.root);
+            $root.find('.js-delivery-address-list').empty();
+            const rows = addresses.length ? addresses : [{}];
+            const primaryIndex = rows.findIndex(function (address) {
+                return Number(address.id) === Number(primaryId);
+            });
+            rows.forEach((address, index) => this.appendDeliveryAddress(address, index === Math.max(primaryIndex, 0)));
+            $root.find('.js-legacy-delivery-address')
+                .text(legacyAddress)
+                .prop('hidden', !legacyAddress || addresses.length > 0);
+        },
+
         resetPaymentDeliveryUi: function () {
             const $root = $(this.root);
-            $root.find('.js-field-budget').val('');
             $root.find('.js-field-additional-delivery').val('');
             $root.find('.js-field-info-consent').prop('checked', false);
 
-            const $addrList = $root.find('.js-delivery-address-list');
-            $addrList.find('.js-payment-list-item').slice(1).remove();
-            $addrList.find('.js-delivery-address').val('');
-            $addrList.find('.char-counter').text('0/500');
+            this.renderDeliveryAddresses([], null, '');
             $root.find('.js-field-additional-delivery').closest('.tender-form-textarea').find('.char-counter').text('0/200');
 
             const $payment = $root.find('.js-field-payment');
@@ -1793,8 +1835,7 @@
                 });
 
             $root.off('click.lotsSelect', '.js-lot-item')
-                .on('click.lotsSelect', '.js-lot-item', function (e) {
-                    if ($(e.target).closest('.js-lot-dup, .js-lot-del, .js-doc-del').length) return;
+                .on('click.lotsSelect', '.js-lot-item', function () {
                     const id = String($(this).data('id') || '');
                     if ($(this).hasClass('js-doc-item')) {
                         self.selectedDocId = id;
@@ -1821,11 +1862,15 @@
                     self.deleteLotPosition(id);
                 });
 
+            $root.off('click.docsDup', '.js-doc-dup')
+                .on('click.docsDup', '.js-doc-dup', function () {
+                    self.duplicateLotDocument();
+                });
+
             $root.off('click.docsDel', '.js-doc-del')
                 .on('click.docsDel', '.js-doc-del', function (e) {
                     e.stopPropagation();
-                    const id = String($(this).closest('[data-id]').data('id') || '');
-                    self.deleteLotDocument(id);
+                    self.deleteLotDocument(self.selectedDocId);
                 });
 
             $root.off('click.lotsPreview', '.js-lots-preview')
@@ -1843,30 +1888,16 @@
                     $.AlertManager.showError('Шаблоны позиций будут доступны позже');
                 });
 
-            $root.off('click.lotsAddField', '.js-lots-add-field')
-                .on('click.lotsAddField', '.js-lots-add-field', function () {
-                    $.AlertManager.showError('Дополнительные поля позиции будут доступны позже');
-                });
-
             $root.off('click.lotsErrorDismiss', '.js-lots-error-dismiss')
                 .on('click.lotsErrorDismiss', '.js-lots-error-dismiss', function () {
                     $root.find('.js-lots-error-banner').hide();
                 });
 
-            $root.off('click.budgetAccept', '.js-budget-accept-nmc')
-                .on('click.budgetAccept', '.js-budget-accept-nmc', function () {
-                    const summary = self.computeLotsBudget();
-                    self.lotNmc = String(summary.sumPrices);
-                    self.budgetActionsHidden = true;
-                    self.renderLotsBudget();
-                });
-
             $root.off('click.budgetClear', '.js-budget-clear-prices')
                 .on('click.budgetClear', '.js-budget-clear-prices', function () {
                     self.lotPositions = self.lotPositions.map(function (p) {
-                        return Object.assign({}, p, { maxPriceNoVat: '0' });
+                        return Object.assign({}, p, { priceWithoutVat: '0' });
                     });
-                    self.budgetActionsHidden = true;
                     self.renderLotsList();
                     self.renderLotEditor();
                     self.renderLotsBudget();
@@ -1950,9 +1981,6 @@
             this.lotIdSeq = 0;
             this.lotsActiveTab = 'lots';
             this.lotsPreviewMode = false;
-            this.budgetActionsHidden = false;
-            this.lotNmc = '0';
-            this.lotVatRate = '20%';
 
             const posId = this.nextLotId('pos_');
             this.lotPositions = [{
@@ -1960,7 +1988,7 @@
                 name: isPrequal ? 'Позиция №1' : 'Позиция N1',
                 quantity: '',
                 unit: 'шт.',
-                maxPriceNoVat: '0',
+                priceWithoutVat: '0',
                 vatRate: '0%',
                 deliveryPlace: '',
                 comment: '',
@@ -1980,9 +2008,6 @@
             $root.find('.js-lots-edit').show();
             $root.find('.js-lots-preview-view').hide();
             $root.find('.js-lots-error-banner').hide();
-            $root.find('.js-lots-tabs .tab-btn[data-tab="documents"] > a').text(
-                this.isLotsPrequal() ? 'Запрашиваемые документы' : 'Документы'
-            );
             this.syncLotsTabUi();
             this.renderLotsList();
             this.renderDocsList();
@@ -2154,7 +2179,7 @@
                 this.updateSelectedLot(field, value);
                 if (field === 'name' || field === 'quantity' || field === 'unit'
                     || field === 'deliveryPlace'
-                    || field === 'maxPriceNoVat' || field === 'vatRate') {
+                    || field === 'priceWithoutVat' || field === 'vatRate') {
                     this.renderLotsList();
                 }
                 if (field === 'name') {
@@ -2164,8 +2189,7 @@
                     $el.closest('.tender-lots-textarea').find('.js-lots-char-counter')
                         .text(String(value || '').length + '/200');
                 }
-                if (field === 'maxPriceNoVat' || field === 'quantity' || field === 'vatRate') {
-                    if (this.budgetActionsHidden) this.budgetActionsHidden = false;
+                if (field === 'priceWithoutVat' || field === 'quantity' || field === 'vatRate') {
                     this.renderLotsBudget();
                 }
                 if (this.publishIssuesByStep && this.publishIssuesByStep.lots) {
@@ -2183,7 +2207,7 @@
                 name: isPrequal ? ('Позиция №' + n) : ('Позиция N' + n),
                 quantity: '',
                 unit: 'шт.',
-                maxPriceNoVat: '0',
+                priceWithoutVat: '0',
                 vatRate: '0%',
                 deliveryPlace: '',
                 comment: '',
@@ -2244,6 +2268,20 @@
             this.renderDocEditor();
         },
 
+        duplicateLotDocument: function () {
+            const src = this.getSelectedDoc();
+            if (!src) return;
+            const newId = this.nextLotId('doc_');
+            this.lotDocuments.push(Object.assign({}, src, {
+                id: newId,
+                dbId: 0,
+                name: (src.name || '') + ' (Копия)'
+            }));
+            this.selectedDocId = newId;
+            this.renderDocsList();
+            this.renderDocEditor();
+        },
+
         deleteLotDocument: function (id) {
             this.lotDocuments = this.lotDocuments.filter(function (d) { return d.id !== id; });
             if (this.selectedDocId === id) {
@@ -2273,7 +2311,7 @@
             const qty = Number(pos.quantity);
             if (qty > 0 && pos.unit) parts.push(qty + '\u00a0' + pos.unit);
             if (!this.isLotsPrequal()) {
-                const price = Number(pos.maxPriceNoVat);
+                const price = Number(pos.priceWithoutVat);
                 if (price > 0) {
                     const total = qty > 0 ? qty * price : price;
                     parts.push(total.toLocaleString('ru-RU', { maximumFractionDigits: 0 }) + '\u00a0₽');
@@ -2307,14 +2345,6 @@
                     + (params ? '<div class="tender-lots-item__params">' + params + '</div>' : '')
                     + '</div>'
                     + '<div class="tender-lots-item__right">'
-                    + '<div class="tender-lots-item__actions">'
-                    + '<button type="button" class="button secondary small icon-only js-lot-dup" title="Дублировать" aria-label="Дублировать позицию">'
-                    + '<svg viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M0 3C0 1.34315 1.34315 0 3 0H11.25C12.9069 0 14.25 1.34315 14.25 3V4.5H15C16.6569 4.5 18 5.84315 18 7.5V15C18 16.6569 16.6569 18 15 18H7.5C5.84315 18 4.5 16.6569 4.5 15V14.25H3C1.34315 14.25 0 12.9069 0 11.25V3ZM4.5 12.75V7.5C4.5 5.84315 5.84315 4.5 7.5 4.5H12.75V3C12.75 2.17157 12.0784 1.5 11.25 1.5H3C2.17157 1.5 1.5 2.17157 1.5 3V11.25C1.5 12.0784 2.17157 12.75 3 12.75H4.5ZM7.5 6C6.67157 6 6 6.67157 6 7.5V15C6 15.8284 6.67157 16.5 7.5 16.5H15C15.8284 16.5 16.5 15.8284 16.5 15V7.5C16.5 6.67157 15.8284 6 15 6H7.5Z" fill="currentColor"/></svg>'
-                    + '</button>'
-                    + '<button type="button" class="button secondary small icon-only js-lot-del" title="Удалить" aria-label="Удалить позицию">'
-                    + '<svg><use href="#icon-trash"></use></svg>'
-                    + '</button>'
-                    + '</div>'
                     + self.lotStatusIconHtml(status)
                     + '</div></div></div>'
                 );
@@ -2332,14 +2362,8 @@
                 const selected = doc.id === self.selectedDocId;
                 const status = self.getDocStatus(doc);
                 const title = doc.name || (isPrequal ? ('Документ №' + (idx + 1)) : ('Документ ' + (idx + 1)));
-                let statusHtml = '';
-                if (status === 'valid') {
-                    statusHtml = '<div class="tender-lots-doc-status tender-lots-doc-status--valid"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 4.8 8.5 9.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
-                } else if (status === 'incomplete') {
-                    statusHtml = '<div class="tender-lots-doc-status tender-lots-doc-status--incomplete"><span class="tender-lots-doc-status__dot"></span></div>';
-                }
                 const $item = $(
-                    '<div class="tender-lots-item tender-lots-item--doc js-lot-item js-doc-item' + (selected ? ' is-selected' : '') + '" data-id="' + doc.id + '">'
+                    '<div class="tender-lots-item js-lot-item js-doc-item' + (selected ? ' is-selected' : '') + '" data-id="' + doc.id + '">'
                     + '<div class="tender-lots-item__border" aria-hidden="true"></div>'
                     + '<div class="tender-lots-item__row">'
                     + '<div class="tender-lots-item__num">' + (idx + 1) + '</div>'
@@ -2350,8 +2374,9 @@
                     + '</div>'
                     + (doc.description ? '<div class="tender-lots-item__desc"></div>' : '')
                     + '</div>'
-                    + statusHtml
-                    + '<button type="button" class="button secondary small icon-only js-doc-del" title="Удалить" aria-label="Удалить документ"><svg><use href="#icon-trash"></use></svg></button>'
+                    + '<div class="tender-lots-item__right">'
+                    + self.lotStatusIconHtml(status)
+                    + '</div>'
                     + '</div></div>'
                 );
                 $item.find('.tender-lots-item__title').text(title);
@@ -2402,8 +2427,8 @@
                     + '<div class="tender-lots-upload__ext">' + $('<div>').text(ext).html() + '</div>'
                     + '<div><div class="tender-lots-upload__name"></div><div class="tender-lots-upload__size">' + kb + ' KB</div></div>'
                     + '</div>'
-                    + '<button type="button" class="tender-lots-upload__remove js-lots-file-remove" data-kind="' + kind + '" aria-label="Удалить">'
-                    + '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+                    + '<button type="button" class="button secondary small icon-only js-lots-file-remove" data-kind="' + kind + '" aria-label="Убрать файл">'
+                    + '<svg aria-hidden="true"><use href="#icon-x-mark"></use></svg>'
                     + '</button></div>';
             }
             return '<div class="tender-lots-upload">'
@@ -2441,7 +2466,7 @@
             let priceRow = '';
             if (!isPrequal) {
                 priceRow = '<div class="tender-lots-field tender-lots-field--price"><div class="tender-lots-field__label">Макс. цена без НДС</div>'
-                    + this.lotsInputHtml({ field: 'maxPriceNoVat', placeholder: '0' }) + '</div>'
+                    + this.lotsInputHtml({ field: 'priceWithoutVat', placeholder: '0' }) + '</div>'
                     + '<div class="tender-lots-field tender-lots-field--vat"><div class="tender-lots-field__label">НДС</div>'
                     + this.lotsInputHtml({ field: 'vatRate', select: true, options: vatOpts }) + '</div>';
             }
@@ -2451,7 +2476,7 @@
                 + '<div class="tender-lots-editor__title js-lot-editor-title"></div>'
                 + '<div class="tender-lots-editor__actions">'
                 + '<button type="button" class="button secondary small icon-only js-lot-dup" title="Дублировать" aria-label="Дублировать позицию" data-id="' + pos.id + '">'
-                + '<svg viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M0 2.5C0 1.11929 1.11929 0 2.5 0H9.375C10.7557 0 11.875 1.11929 11.875 2.5V3.75H12.5C13.8807 3.75 15 4.86929 15 6.25V12.5C15 13.8807 13.8807 15 12.5 15H6.25C4.86929 15 3.75 13.8807 3.75 12.5V11.875H2.5C1.11929 11.875 0 10.7557 0 9.375V2.5ZM3.75 10.625V6.25C3.75 4.86929 4.86929 3.75 6.25 3.75H10.625V2.5C10.625 1.80964 10.0654 1.25 9.375 1.25H2.5C1.80964 1.25 1.25 1.80964 1.25 2.5V9.375C1.25 10.0654 1.80964 10.625 2.5 10.625H3.75ZM6.25 5C5.55964 5 5 5.55964 5 6.25V12.5C5 13.1904 5.55964 13.75 6.25 13.75H12.5C13.1904 13.75 13.75 13.1904 13.75 12.5V6.25C13.75 5.55964 13.1904 5 12.5 5H6.25Z" fill="currentColor"/></svg>'
+                + '<svg viewBox="-2.5 -2.5 20 20" fill="none" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M0 2.5C0 1.11929 1.11929 0 2.5 0H9.375C10.7557 0 11.875 1.11929 11.875 2.5V3.75H12.5C13.8807 3.75 15 4.86929 15 6.25V12.5C15 13.8807 13.8807 15 12.5 15H6.25C4.86929 15 3.75 13.8807 3.75 12.5V11.875H2.5C1.11929 11.875 0 10.7557 0 9.375V2.5ZM3.75 10.625V6.25C3.75 4.86929 4.86929 3.75 6.25 3.75H10.625V2.5C10.625 1.80964 10.0654 1.25 9.375 1.25H2.5C1.80964 1.25 1.25 1.80964 1.25 2.5V9.375C1.25 10.0654 1.80964 10.625 2.5 10.625H3.75ZM6.25 5C5.55964 5 5 5.55964 5 6.25V12.5C5 13.1904 5.55964 13.75 6.25 13.75H12.5C13.1904 13.75 13.75 13.1904 13.75 12.5V6.25C13.75 5.55964 13.1904 5 12.5 5H6.25Z" fill="currentColor"/></svg>'
                 + '</button>'
                 + '<button type="button" class="button secondary small icon-only js-lot-del" title="Удалить" aria-label="Удалить позицию" data-id="' + pos.id + '"><svg><use href="#icon-trash"></use></svg></button>'
                 + '</div></div></div>'
@@ -2468,9 +2493,6 @@
                 + (isPrequal ? '' : (
                     '<div class="tender-lots-field"><div class="tender-lots-field__label">Место поставки</div>'
                     + this.lotsInputHtml({ field: 'deliveryPlace', placeholder: 'Введите или выберите из списка', endIcon: searchIcon }) + '</div>'
-                    + '<button type="button" class="button outline small js-lots-add-field">'
-                    + '<svg viewBox="0 0 20 20" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M10 3.125C10.3452 3.125 10.625 3.40482 10.625 3.75V9.375H16.25C16.5952 9.375 16.875 9.65482 16.875 10C16.875 10.3452 16.5952 10.625 16.25 10.625H10.625V16.25C10.625 16.5952 10.3452 16.875 10 16.875C9.65482 16.875 9.375 16.5952 9.375 16.25V10.625H3.75C3.40482 10.625 3.125 10.3452 3.125 10C3.125 9.65482 3.40482 9.375 3.75 9.375H9.375V3.75C9.375 3.40482 9.65482 3.125 10 3.125Z" fill="currentColor"/></svg>'
-                    + '<span>Добавить поле</span></button>'
                 ))
                 + '<div class="tender-lots-field"><div class="tender-lots-field__section">Добавить закупочную документацию</div>'
                 + this.lotsUploadHtml('lot', pos.fileName, pos.fileSize) + '</div>'
@@ -2486,7 +2508,7 @@
             $wrap.find('.js-lot-editor-title').text(pos.name || ('Позиция №' + (idx + 1)));
             $wrap.find('[data-field="name"]').val(pos.name || '');
             $wrap.find('[data-field="quantity"]').val(pos.quantity || '');
-            $wrap.find('[data-field="maxPriceNoVat"]').val(pos.maxPriceNoVat === '0' ? '' : (pos.maxPriceNoVat || ''));
+            $wrap.find('[data-field="priceWithoutVat"]').val(pos.priceWithoutVat === '0' ? '' : (pos.priceWithoutVat || ''));
             $wrap.find('[data-field="deliveryPlace"]').val(pos.deliveryPlace || '');
             $wrap.find('[data-field="comment"]').val(pos.comment || '');
             if (pos.fileName) $wrap.find('.tender-lots-upload__name').text(pos.fileName);
@@ -2510,6 +2532,9 @@
                 + '<div class="tender-lots-editor__head"><div class="tender-lots-editor__head-inner">'
                 + '<div class="tender-lots-editor__title js-doc-editor-title"></div>'
                 + '<div class="tender-lots-editor__actions">'
+                + '<button type="button" class="button secondary small icon-only js-doc-dup" title="Дублировать" aria-label="Дублировать документ">'
+                + '<svg viewBox="-2.5 -2.5 20 20" fill="none" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M0 2.5C0 1.11929 1.11929 0 2.5 0H9.375C10.7557 0 11.875 1.11929 11.875 2.5V3.75H12.5C13.8807 3.75 15 4.86929 15 6.25V12.5C15 13.8807 13.8807 15 12.5 15H6.25C4.86929 15 3.75 13.8807 3.75 12.5V11.875H2.5C1.11929 11.875 0 10.7557 0 9.375V2.5ZM3.75 10.625V6.25C3.75 4.86929 4.86929 3.75 6.25 3.75H10.625V2.5C10.625 1.80964 10.0654 1.25 9.375 1.25H2.5C1.80964 1.25 1.25 1.80964 1.25 2.5V9.375C1.25 10.0654 1.80964 10.625 2.5 10.625H3.75ZM6.25 5C5.55964 5 5 5.55964 5 6.25V12.5C5 13.1904 5.55964 13.75 6.25 13.75H12.5C13.1904 13.75 13.75 13.1904 13.75 12.5V6.25C13.75 5.55964 13.1904 5 12.5 5H6.25Z" fill="currentColor"/></svg>'
+                + '</button>'
                 + '<button type="button" class="button secondary small icon-only js-doc-del" title="Удалить" aria-label="Удалить документ"><svg><use href="#icon-trash"></use></svg></button>'
                 + '</div></div></div>'
                 + '<div class="tender-lots-editor__body"><div class="tender-lots-editor__body-inner tender-lots-editor__body-inner--doc">'
@@ -2554,16 +2579,13 @@
             let sumVat = 0;
             this.lotPositions.forEach(function (pos) {
                 const qty = Number(pos.quantity) || 0;
-                const price = Number(pos.maxPriceNoVat) || 0;
+                const price = Number(pos.priceWithoutVat) || 0;
                 const lineTotal = qty * price;
                 const vatPct = self.parseVatPercent(pos.vatRate);
                 sumPrices += lineTotal;
                 sumVat += lineTotal * (vatPct / 100);
             });
-            const nmc = Number(this.lotNmc) || 0;
-            const diff = nmc - sumPrices;
-            const usagePercent = nmc > 0 ? (sumPrices / nmc) * 100 : null;
-            return { sumPrices: sumPrices, sumVat: sumVat, nmc: nmc, diff: diff, usagePercent: usagePercent };
+            return { sumPrices: sumPrices, sumVat: sumVat };
         },
 
         formatCurrency: function (n) {
@@ -2576,23 +2598,11 @@
         renderLotsBudget: function () {
             const $root = $(this.root);
             const summary = this.computeLotsBudget();
-            const isSynced = Math.abs(summary.diff) < 0.01 && summary.nmc > 0 && summary.sumPrices > 0;
-            const hasAnyPrice = this.lotPositions.some(function (p) { return Number(p.maxPriceNoVat) > 0; });
-            const showButtons = this.lotPositions.length > 0 && hasAnyPrice && !this.budgetActionsHidden;
-
-            $root.find('.js-budget-sum-prices').text(this.formatCurrency(summary.sumPrices))
-                .toggleClass('is-synced', isSynced);
+            const hasAnyPrice = this.lotPositions.some(function (p) { return Number(p.priceWithoutVat) > 0; });
+            $root.find('.js-budget-sum-prices').text(this.formatCurrency(summary.sumPrices));
             $root.find('.js-budget-sum-vat').text(this.formatCurrency(summary.sumVat));
-            $root.find('.js-budget-nmc').text(this.formatCurrency(summary.nmc))
-                .toggleClass('is-synced', isSynced);
-            $root.find('.js-budget-lot-vat').text(this.lotVatRate || '—');
-            $root.find('.js-budget-diff').text(this.formatCurrency(summary.diff))
-                .toggleClass('is-synced', isSynced);
-            $root.find('.js-budget-ratio').text(
-                summary.usagePercent !== null ? summary.usagePercent.toFixed(0) + '%' : '—'
-            ).toggleClass('is-synced', isSynced);
-            $root.find('.js-budget-synced-msg').toggle(isSynced);
-            $root.find('.js-budget-actions').toggle(showButtons);
+            $root.find('.js-budget-total').text(this.formatCurrency(summary.sumPrices + summary.sumVat));
+            $root.find('.js-budget-actions').toggle(hasAnyPrice);
             this.syncLotsBudgetVisibility();
         },
 
@@ -2639,8 +2649,8 @@
             } else {
                 let rows = '';
                 this.lotPositions.forEach(function (pos, idx) {
-                    const price = pos.maxPriceNoVat && pos.maxPriceNoVat !== '0'
-                        ? Number(pos.maxPriceNoVat).toLocaleString('ru-RU') + ' ₽'
+                    const price = pos.priceWithoutVat && pos.priceWithoutVat !== '0'
+                        ? Number(pos.priceWithoutVat).toLocaleString('ru-RU') + ' ₽'
                         : '—';
                     rows += '<tr class="js-preview-pos-row" data-id="' + pos.id + '">'
                         + '<td class="is-center"><span class="is-semibold">' + (idx + 1) + '</span></td>'
@@ -3667,7 +3677,7 @@
                     name: $.trim(pos.name || ''),
                     qty: !isNaN(qty) ? qty : 0,
                     unit: pos.unit || 'шт.',
-                    max_price_no_vat: pos.maxPriceNoVat,
+                    price_without_vat: pos.priceWithoutVat,
                     vat_rate: pos.vatRate || '',
                     delivery_place: pos.deliveryPlace || '',
                     comment: pos.comment || '',
@@ -3940,8 +3950,8 @@
                     name: row.name || '',
                     quantity: qty,
                     unit: row.unit || 'шт.',
-                    maxPriceNoVat: row.max_price_no_vat != null && row.max_price_no_vat !== ''
-                        ? String(row.max_price_no_vat)
+                    priceWithoutVat: row.price_without_vat != null && row.price_without_vat !== ''
+                        ? String(row.price_without_vat)
                         : '0',
                     vatRate: row.vat_rate || '0%',
                     deliveryPlace: row.delivery_place || '',
@@ -3958,7 +3968,7 @@
                     name: this.isLotsPrequal() ? 'Позиция №1' : 'Позиция N1',
                     quantity: '',
                     unit: 'шт.',
-                    maxPriceNoVat: '0',
+                    priceWithoutVat: '0',
                     vatRate: '0%',
                     deliveryPlace: '',
                     comment: '',
@@ -4055,6 +4065,7 @@
                 $root.find('input[name="rank_prices"][value="no"]').prop('checked', true);
             }
             $root.find('.js-field-organizer-sees-names').prop('checked', flagOn(tender.organizer_sees_names));
+            this.updateOrganizerNamesAvailability();
             $root.find('.js-field-itemized').prop('checked', flagOn(tender.itemized_enabled));
             $root.find('.js-field-allow-analogues').prop('checked', flagOn(tender.allow_analogues));
             $root.find('.js-field-require-docs').prop('checked', flagOn(tender.require_additional_docs));
@@ -4084,17 +4095,9 @@
             if (tender.vat_mode) {
                 $root.find('input.js-field-vat[value="' + tender.vat_mode + '"]').prop('checked', true);
             }
-            if (tender.budget != null && tender.budget !== '') {
-                $root.find('.js-field-budget').val(tender.budget);
-            }
             $root.find('.js-field-payment').val(tender.payment_terms || '');
             $root.find('.js-field-additional-delivery').val(tender.additional_delivery_info || '');
-            if (tender.delivery_terms) {
-                const addresses = String(tender.delivery_terms).split('\n').filter(Boolean);
-                $root.find('.js-delivery-address').each(function (idx) {
-                    $(this).val(addresses[idx] || '');
-                });
-            }
+            this.renderDeliveryAddresses(detail.addresses || [], tender.primary_address_id, tender.delivery_terms || '');
             if (tender.additional_info) {
                 $root.find('.js-field-additional-info').val(tender.additional_info);
             }
@@ -4172,6 +4175,7 @@
             $root.find('.js-field-approval-required, .js-field-approval-period, .js-field-past-prequal').prop('checked', false);
             $root.find('.js-field-hide-initial-price, .js-field-hide-participants, .js-field-hide-prices, .js-field-organizer-sees-names').prop('checked', false);
             $root.find('input[name="rank_prices"]').prop('checked', false);
+            this.updateOrganizerNamesAvailability();
             $root.find('input[name="is_private"][value="0"]').prop('checked', true);
             $root.find('.js-invite-select').val(null).trigger('change');
             $root.find('.js-private-invites, .js-past-prequal-block, .js-approval-period-wrap, .js-approval-period-fields, .js-hide-prices-options').removeClass('visible');
@@ -4437,7 +4441,7 @@
                         const rank = $root.find('input[name="rank_prices"]:checked').val();
                         data.rank_prices_mode = rank === 'yes' ? 'use' : 'dont_use';
                     }
-                    data.organizer_sees_names = $root.find('.js-field-organizer-sees-names').is(':checked') ? 1 : 0;
+                    data.organizer_sees_names = $root.find('.js-field-organizer-sees-names:enabled').is(':checked') ? 1 : 0;
                 }
             } else if (step === 'basic') {
                 data.title = $.trim($root.find('.js-field-title').val() || '');
@@ -4493,14 +4497,22 @@
                 });
                 if (infoParts.length) data.additional_info = infoParts.join('\n');
             } else if (step === 'payment_delivery') {
-                data.budget = $.trim($root.find('.js-field-budget').val() || '');
                 data.payment_terms = $.trim($root.find('.js-field-payment').val() || '');
                 const addresses = [];
                 $root.find('.js-delivery-address').each(function () {
-                    const value = $.trim($(this).val() || '');
-                    if (value) addresses.push(value);
+                    const $row = $(this);
+                    const address = {};
+                    $row.find('[data-address-field]').each(function () {
+                        address[this.dataset.addressField] = $.trim(this.value);
+                    });
+                    if (!Object.values(address).some(Boolean)) return;
+                    if ($row.find('.js-primary-address').prop('checked')) {
+                        data.primary_address_index = addresses.length;
+                    }
+                    address.id = $row.data('addressId');
+                    addresses.push(address);
                 });
-                data.delivery_terms = addresses.join('\n');
+                data.addresses = addresses.length ? addresses : '';
                 data.additional_delivery_info = $.trim($root.find('.js-field-additional-delivery').val() || '');
                 data.currency = 'RUB';
             } else if (step === 'invitation') {
@@ -4668,6 +4680,9 @@
                             if (self.criteria[index]) self.criteria[index].serverId = parseInt(row.id, 10) || 0;
                         });
                     }
+                    if (Array.isArray(reply.addresses)) {
+                        self.renderDeliveryAddresses(reply.addresses, reply.tender.primary_address_id, reply.tender.delivery_terms);
+                    }
                     return opts.silent ? false : (reply.message || 'Сохранено');
                 }
             }).then(function (reply) {
@@ -4739,6 +4754,11 @@
             if ($root.data('tender-tabs-ready')) return;
             $root.data('tender-tabs-ready', true);
             this.root = root;
+            $('<span>', {
+                'class': 'tabs-count',
+                'data-tab': 'participants',
+                text: $root.find('.js-buyer-participants-count').text()
+            }).appendTo($root.find('.js-tender-tabs .tab-btn[data-tab="participants"] > a'));
             this.tenderId = parseInt(root.getAttribute('data-id') || '0', 10) || 0;
             this.activeTab = 'overview';
             this.listLoaded = false;
@@ -4747,7 +4767,7 @@
             this.busy = false;
             this.currentApplicationId = 0;
             this.canStartReview = parseInt(root.getAttribute('data-can-start-review') || '0', 10) || 0;
-            this.reviewStarted = parseInt(root.getAttribute('data-review-started') || '0', 10) || 0;
+            this.reviewStarted = parseInt($root.find('[data-tab="evaluation"][data-review-started]').attr('data-review-started') || '0', 10) || 0;
             this.rankingLoaded = false;
             this.ranking = null;
             this.evaluationSort = 'rank';
@@ -4769,7 +4789,34 @@
             this.bindEvents();
             this.syncEvaluationChrome();
             this.syncResultsChrome();
+            this.renderDeadline();
             this.openFromQuery(applicationId);
+        },
+
+        renderDeadline: function () {
+            const $deadline = $(this.root).find('.js-buyer-tender-deadline');
+            const endAt = String($deadline.attr('data-end-at') || '').trim();
+            if (!endAt || endAt.startsWith('0000-00-00')) return;
+            const end = new Date(endAt.replace(' ', 'T'));
+            if (Number.isNaN(end.getTime())) return;
+
+            const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
+            const endDay = Date.parse(endAt.slice(0, 10));
+            const todayDay = Date.parse(today);
+            const days = (endDay - todayDay) / 86400000;
+            const date = end.toLocaleDateString('ru-RU');
+            const time = end.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+            $deadline.find('.js-buyer-tender-deadline-date')
+                .text(date + ' в ' + time)
+                .toggleClass('is-expired', days < 0);
+
+            let label = 'Осталось ' + days + ' дн.';
+            if (days < 0) label = 'Срок истёк';
+            if (days === 0) label = 'Сегодня';
+            if (days === 1) label = 'Остался 1 день';
+            const $label = $deadline.find('.js-buyer-tender-deadline-label').prop('hidden', false);
+            $label.find('.badge__text').text(label);
+            if (days < 0) $label.find('.badge').removeClass('neutral').addClass('disabled');
         },
 
         bindEvents: function () {
@@ -5020,11 +5067,8 @@
         },
 
         isAllowedTab: function (tab) {
-            if (tab === 'overview' || tab === 'participants' || tab === 'evaluation') {
+            if (tab === 'overview' || tab === 'participants' || tab === 'evaluation' || tab === 'results') {
                 return true;
-            }
-            if (tab === 'results') {
-                return !!(this.reviewStarted || this.winnerSelectionCompleted);
             }
             return false;
         },
@@ -5148,28 +5192,10 @@
             }
             if (review.is_started !== undefined) {
                 this.reviewStarted = review.is_started ? 1 : 0;
-                this.root.setAttribute('data-review-started', String(this.reviewStarted));
+                $(this.root).find('[data-tab="evaluation"][data-review-started]').attr('data-review-started', String(this.reviewStarted));
             }
             this.syncEvaluationChrome();
-            this.syncResultsTabEnabled();
             this.syncResultsChrome();
-        },
-
-        syncResultsTabEnabled: function () {
-            const enabled = !!(this.reviewStarted || this.winnerSelectionCompleted);
-            const $tab = $(this.root).find('.js-tender-tabs .tab-btn[data-tab="results"]');
-            const $link = $tab.find('[role="tab"], a');
-            if (!$tab.length) {
-                return;
-            }
-            $tab.toggleClass('is-disabled', !enabled);
-            if (enabled) {
-                $link.removeAttr('aria-disabled').removeAttr('title').removeAttr('tabindex');
-            } else {
-                $link.attr('aria-disabled', 'true')
-                    .attr('title', 'Доступно после начала рассмотрения заявок')
-                    .attr('tabindex', '-1');
-            }
         },
 
         canEditWinner: function () {
@@ -5325,7 +5351,6 @@
                 });
             }
 
-            this.syncResultsTabEnabled();
         },
 
         applyWinnerReply: function (reply) {
@@ -6739,13 +6764,13 @@
 
         inlineGateBadge: function (kind, status) {
             const code = String((status && status.code) || '');
-            if (!code || code === 'not_required') {
+            if (!code) {
                 return '';
             }
 
             const labels = {
-                approval: { approved: 'Одобрен', pending: 'Ожидает одобрения', rejected: 'Отклонён' },
-                qualification: { passed: 'Квалифицирован', pending: 'Ожидает квалификации', failed: 'Не квалифицирован' }
+                approval: { not_required: 'Одобрение не требуется', approved: 'Одобрен', pending: 'Ожидает одобрения', rejected: 'Отклонён' },
+                qualification: { not_required: 'Предквалификация не требуется', passed: 'Квалифицирован', pending: 'Ожидает квалификации', failed: 'Не квалифицирован' }
             };
             const label = (labels[kind] || {})[code] || this.statusName(status);
 
@@ -6763,14 +6788,14 @@
             }
 
             return '<span class="tender-participant-card__badge is-' + tone + '">'
-                + '<span class="tender-participant-card__badge-icon" aria-hidden="true">'
-                + '<svg><use href="#' + icon + '"></use></svg></span>'
+                + (code === 'not_required' ? '' : '<span class="tender-participant-card__badge-icon" aria-hidden="true">'
+                    + '<svg><use href="#' + icon + '"></use></svg></span>')
                 + '<span>' + this.escapeHtml(label) + '</span></span>';
         },
 
         participationStatusLabel: function (status) {
             const code = String((status && status.code) || '');
-            if (code === 'submitted') {
+            if (['submitted', 'admitted', 'rejected'].includes(code)) {
                 return 'Подал предложение';
             }
             if (code === 'withdrawn') {
@@ -6782,26 +6807,13 @@
             return this.statusName(status);
         },
 
-        participantMetaHtml: function (supplier) {
-            const row = supplier || {};
-            const address = String(row.address || '').trim();
-            const phone = String(row.phone || '').trim();
-            const inn = String(row.inn || '').trim();
-            const parts = [];
-
-            if (address) {
-                parts.push('<span class="tender-participant-card__meta-address"></span>');
-            } else if (inn) {
-                parts.push('<span class="tender-participant-card__meta-address"></span>');
-            }
+        participantMetaHtml: function (phone) {
+            let html = '<span class="tender-participant-card__meta-address">г. Москва, ул. Промышленная, д. 12</span>';
             if (phone) {
-                if (parts.length) {
-                    parts.push('<span class="tender-participant-card__meta-dot" aria-hidden="true"></span>');
-                }
-                parts.push('<span class="tender-participant-card__meta-phone"></span>');
+                html += '<span class="tender-participant-card__meta-dot" aria-hidden="true"></span>'
+                    + '<span class="tender-participant-card__meta-phone">' + this.escapeHtml(phone) + '</span>';
             }
-
-            return parts.join('');
+            return html;
         },
 
         filterApplications: function (items) {
@@ -6857,10 +6869,7 @@
                 const statusCode = app.status && app.status.code ? app.status.code : '';
                 const badges = self.inlineGateBadge('qualification', app.qualification_status)
                     + self.inlineGateBadge('approval', app.approval_status);
-                const address = String(supplier.address || '').trim();
                 const phone = String(supplier.phone || '').trim();
-                const inn = String(supplier.inn || '').trim();
-                const metaPrimary = address || (inn ? ('ИНН ' + inn) : '');
                 const $card = $(
                     '<li>'
                     + '<button type="button" class="tender-participant-card js-tender-participant-card" data-id="'
@@ -6870,7 +6879,7 @@
                     + '<span class="tender-participant-card__title"></span>'
                     + '<span class="tender-participant-card__badges">' + badges + '</span>'
                     + '</div>'
-                    + '<div class="tender-participant-card__meta">' + self.participantMetaHtml(supplier) + '</div>'
+                    + '<div class="tender-participant-card__meta">' + self.participantMetaHtml(phone) + '</div>'
                     + '</div>'
                     + '<div class="tender-participant-card__side">'
                     + '<span class="tender-participant-card__chat is-disabled js-tender-participant-chat"'
@@ -6887,12 +6896,6 @@
                     + '</li>'
                 );
                 $card.find('.tender-participant-card__title').text(title);
-                if (metaPrimary) {
-                    $card.find('.tender-participant-card__meta-address').text(metaPrimary);
-                }
-                if (phone) {
-                    $card.find('.tender-participant-card__meta-phone').text(phone);
-                }
                 $card.find('.tender-participant-card__status')
                     .addClass(statusCode ? ('is-' + statusCode) : '')
                     .text(self.participationStatusLabel(app.status));
@@ -6902,10 +6905,6 @@
 
         openApplication: function (applicationId) {
             if (this.tenderId <= 0 || applicationId <= 0) return;
-            if (Number(this.root.getAttribute('data-application-id')) !== applicationId) {
-                window.location.href = '/cabinet/buyer/tender/' + this.tenderId + '/?application=' + applicationId + '#participants';
-                return;
-            }
             const root = this.root;
             const $root = $(root);
             this.currentApplicationId = applicationId;
@@ -6918,7 +6917,10 @@
                     classes: {content: '.js-tender-application-panel'},
                     contentScope: '.js-tender-application-panels',
                     defaultTab: 'lots',
-                    hashSync: false
+                    hashSync: false,
+                    onChange: ({tab}) => {
+                        $root.find('.js-tender-application-sidebar').prop('hidden', tab === 'approval');
+                    }
                 }));
                 $applicationTabs.data('tabs-ready', true);
             }
@@ -6963,7 +6965,7 @@
             const $root = $(this.root);
             const supplier = app.supplier || {};
             const panels = {
-                nonPrice: this.renderApplicationCriteriaPanel(app, reply.notice_criteria || [])
+                criteria: this.renderApplicationCriteriaPanel(app, reply.notice_criteria || [])
             };
             Object.keys(panels).forEach((id) => {
                 $root.find('.js-tender-application-panel[data-tab="' + id + '"]').html(panels[id]);
@@ -6991,8 +6993,7 @@
             updateStatus('.js-application-qualification-status', qualification);
             $sidebar.find('.js-application-approval-row').prop('hidden', !approval.code || approval.code === 'not_required');
             updateStatus('.js-application-approval-status', approval);
-            updateStatus('.js-application-current-status',
-                app.status && app.status.code === 'submitted' ? admission : app.status);
+            updateStatus('.js-application-current-status', app.status);
             $sidebar.prop('hidden', false);
         },
 

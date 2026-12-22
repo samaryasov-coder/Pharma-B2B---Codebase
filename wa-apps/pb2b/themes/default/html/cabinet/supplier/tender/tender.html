@@ -23,7 +23,7 @@
             <!-- заголовок -->
             {capture assign="tender_header_actions"}
                 {if $application}
-                    <a class="button outline" href="/cabinet/supplier/tender/{$tender.id|escape}/application/">Моя заявка</a>
+                    <a class="button outline" href="{$participation.application_url|escape}">Моя заявка</a>
                 {/if}
                 <button type="button" class="button outline js-supplier-tender-fav" aria-pressed="false">
                     <svg aria-hidden="true"><use href="#icon-star"></use></svg>
@@ -87,10 +87,10 @@
                     <div class="supplier-tender-info__side-block supplier-tender-info__side-block--price">
                         <span class="supplier-tender-info__side-label">Начальная цена контракта</span>
                         <span class="supplier-tender-info__price">
-                            {if $tender_data.hide_initial_price || $tender_data.budget === null || $tender_data.budget === '' || $tender_data.budget <= 0}
+                            {if $tender_data.hide_initial_price || $tender_data.total_price_with_vat === null || $tender_data.total_price_with_vat === '' || $tender_data.total_price_with_vat <= 0}
                                 Не указан
                             {else}
-                                {$tender_data.budget|number_format:0:',':' '|escape} ₽
+                                {$tender_data.total_price_with_vat|number_format:0:',':' '|escape} ₽
                             {/if}
                         </span>
                     </div>
@@ -133,7 +133,7 @@
                 {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-positions.html"}
                 {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-documents.html"}
                 {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-questions.html"}
-                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-nonprice.html"}
+                {include file="html/cabinet/supplier/tender/partials/tender-tabs/tender-tab-criteria.html"}
             </div>
         </div>
     </div>

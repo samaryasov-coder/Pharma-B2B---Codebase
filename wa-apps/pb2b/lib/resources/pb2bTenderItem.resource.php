@@ -21,7 +21,11 @@ class pb2bTenderItemResource extends pb2bBaseJsonResource
             'name' => (string) ($row['name'] ?? ''),
             'qty' => $row['qty'] ?? null,
             'unit' => $row['unit'] ?? null,
-            'max_price_no_vat' => $row['max_price_no_vat'] ?? null,
+            'price_without_vat' => $row['price_without_vat'] ?? null,
+            'price_with_vat' => $row['price_with_vat'] ?? null,
+            'total_price_without_vat' => $row['total_price_without_vat'] ?? null,
+            'vat_amount' => $row['vat_amount'] ?? null,
+            'total_price_with_vat' => $row['total_price_with_vat'] ?? null,
             'vat_rate' => $row['vat_rate'] ?? null,
             'delivery_place' => $row['delivery_place'] ?? null,
             'comment' => $row['comment'] ?? null,
@@ -30,7 +34,7 @@ class pb2bTenderItemResource extends pb2bBaseJsonResource
             'sort' => (int) ($row['sort'] ?? 0),
         );
         if (!$this->include_initial_price) {
-            unset($result['max_price_no_vat']);
+            unset($result['price_without_vat'], $result['price_with_vat'], $result['total_price_without_vat'], $result['vat_amount'], $result['total_price_with_vat']);
         }
 
         return $result;

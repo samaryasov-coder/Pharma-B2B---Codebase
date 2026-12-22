@@ -2,6 +2,11 @@
 
 class pb2bTenderCriterion extends pb2bWaproObject
 {
+    public function isSatisfiedBy(?pb2bTenderApplicationCriterion $answer): bool
+    {
+        return empty($this->data['is_mandatory']) || ($answer && $answer->isFilled((string) ($this->data['type'] ?? '')));
+    }
+
     protected function preSave(array &$data): array
     {
         $data['tender_id'] = (int) ($data['tender_id'] ?? 0);

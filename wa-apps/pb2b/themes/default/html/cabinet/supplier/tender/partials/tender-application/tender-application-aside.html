@@ -1,0 +1,46 @@
+{assign var=application_status value=$application->getStatus()}
+{assign var=application_status_name value='—'}
+{assign var=application_status_type value='info'}
+{if $application_status}
+    {assign var=application_status_name value=$application_status->name()}
+    {assign var=application_status_type value=$application_status->type()}
+{/if}
+<aside class="supplier-application__aside" aria-label="Информация о заявке">
+    <h2>Информация о заявке</h2>
+    <div class="supplier-application__aside-content">
+        <dl class="supplier-application__fields">
+            <div><dt>Статус</dt><dd>{include file="html/cabinet/partials/badge.html" badge_text=$application_status_name badge_tone=$application_status_type}</dd></div>
+            <div><dt>Дата подачи</dt><dd>{if $application->data.submitted_at}{$application->data.submitted_at|date_format:'%d.%m.%Y'}{else}—{/if}</dd></div>
+            <div class="supplier-application__decision">
+                <dt>Решение ожидается</dt>
+                <dd>{if $tender->data.opening_at}{$tender->data.opening_at|date_format:'%d.%m.%Y'}{else}—{/if}</dd>
+            </div>
+        </dl>
+        <div class="supplier-application__actions">
+            {if $application->canEdit() && pb2bTenderStatus::tryFromId((int) $tender->data.status) == pb2bTenderStatus::PUBLISHED && $tender->isApplicationDeadlineOpen()}
+                <div class="supplier-application__edit">
+                    <a class="button primary" href="{$edit_url|escape}">{if $application_status && $application_status->value == 'draft'}Продолжить заполнение{else}Редактировать{/if}</a>
+                    <p class="supplier-application__hint">Редактировать позиции можно до окончания времени приёма заявок</p>
+                </div>
+            {else}
+                <p class="supplier-application__hint">Редактирование заявки недоступно в текущем состоянии.</p>
+            {/if}
+            {if $application_notice}
+                <a class="button secondary" href="{$tender_url|escape}#questions">Задать вопрос</a>
+            {/if}
+            {if $application->canWithdraw($tender)}
+                <button type="button" class="button destruct-light js-application-withdraw">Отозвать заявку</button>
+            {/if}
+            <p class="supplier-application__error js-application-error" role="alert" hidden></p>
+        </div>
+    </div>
+</aside>
+{if $application_notice}
+    <section class="tender-side-card">
+        <div class="tender-side-card__head">
+            <h3 class="tender-side-card__title">Последние поступившие заявки</h3>
+            <button type="button" class="button ghost small icon-only" disabled aria-label="Список заявок поставщику пока недоступен"><img src="{$wa_theme_url}img/icons/details/chevron-right.svg" width="18" height="18" alt=""></button>
+        </div>
+        <p class="tender-side-card__empty">Список заявок поставщику пока недоступен.</p>
+    </section>
+{/if}

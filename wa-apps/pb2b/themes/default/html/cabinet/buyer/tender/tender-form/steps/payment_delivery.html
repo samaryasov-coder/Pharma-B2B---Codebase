@@ -7,15 +7,34 @@
         <div class="tender-form-section">
             <div class="tender-form-group">
                 <div class="tender-form-field">
-                    <label class="tender-form-field__label" for="tender-delivery-address">Адрес</label>
-                    <div class="tender-form-list js-delivery-address-list">
-                        <div class="tender-form-list__item js-payment-list-item">
-                            <div class="tender-form-textarea">
-                                <textarea id="tender-delivery-address" class="js-delivery-address" name="delivery_addresses[]" maxlength="500" rows="3" placeholder="Индекс, Страна Область, населенный пункт, Улица, дом, Строение/корпус, квартира/офис"></textarea>
-                                <div class="tender-form-textarea__counter char-counter">0/500</div>
+                    <div class="tender-form-field__label">Адреса доставки</div>
+                    <div class="js-legacy-delivery-address" hidden></div>
+                    {capture assign="delivery_address_fields"}
+                        <div class="tender-form-list__item tender-form-address js-delivery-address">
+                            <div class="tender-form-address__fields">
+                                {foreach ['postal_code' => ['Индекс', 20], 'country' => ['Страна', 100], 'region' => ['Регион', 255], 'locality' => ['Город или населённый пункт', 255], 'street' => ['Улица', 255], 'house' => ['Дом', 50], 'building' => ['Корпус или строение', 50], 'office' => ['Квартира или офис', 50]] as $field => $address_field}
+                                    <label class="tender-form-field">
+                                        <span class="tender-form-field__label">{$address_field[0]}</span>
+                                        <span class="input-box">
+                                            <input type="text" class="input tenders" data-address-field="{$field}" maxlength="{$address_field[1]}">
+                                        </span>
+                                    </label>
+                                {/foreach}
+                            </div>
+                            <div class="tender-form-address__actions">
+                                <label class="radio tender-form-control">
+                                    <input type="radio" name="tender-primary-address" class="js-primary-address" checked>
+                                    <span class="radiomark" aria-hidden="true"></span>
+                                    <span class="input-label">Основной адрес</span>
+                                </label>
+                                <button type="button" class="button outline small js-remove-delivery-address">Удалить адрес</button>
                             </div>
                         </div>
-                    </div>
+                    {/capture}
+                    <div class="tender-form-list js-delivery-address-list">{$delivery_address_fields nofilter}</div>
+                    <template class="js-delivery-address-template">
+                        {$delivery_address_fields nofilter}
+                    </template>
                 </div>
                 <button type="button" class="button outline tender-form-action js-add-delivery-address">
                     <svg><use href="#icon-plus"></use></svg>
@@ -44,7 +63,6 @@
                 </button>
             </div>
 
-            <input type="hidden" class="js-field-budget" name="budget" value="">
         </div>
     </section>
 

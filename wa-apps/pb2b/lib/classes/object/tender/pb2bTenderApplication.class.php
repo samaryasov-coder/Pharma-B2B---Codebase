@@ -5,6 +5,8 @@ class pb2bTenderApplication extends pb2bWaproObject
     public const STATUS_DRAFT = 'draft';
     public const STATUS_SUBMITTED = 'submitted';
     public const STATUS_WITHDRAWN = 'withdrawn';
+    public const STATUS_ADMITTED = 'admitted';
+    public const STATUS_REJECTED = 'rejected';
 
     public function __construct(?int $id = null)
     {
@@ -25,7 +27,17 @@ class pb2bTenderApplication extends pb2bWaproObject
 
     public function getCriteria(): array
     {
-        return (new pb2bTenderApplicationCriterionCollection())->getByApplicationId((int) $this->id);
+        $rows = (new pb2bTenderApplicationCriterionCollection())->getByApplicationId((int) $this->id);
+        return array_map(static function (array $row): pb2bTenderApplicationCriterion {
+            $answer = new pb2bTenderApplicationCriterion((int) $row['id']);
+            $answer->setField('file_name', $row['file_name']);
+            return $answer;
+        }, $rows);
+    }
+
+    public function getStatus(): ?pb2bTenderApplicationStatus
+    {
+        return pb2bTenderApplicationStatus::tryFrom($this->getStatusCode());
     }
 
     public function getStatusCode(): string
@@ -35,7 +47,7 @@ class pb2bTenderApplication extends pb2bWaproObject
 
     public static function isAllowedStatus(string $code): bool
     {
-        return isset(pb2bWaproHelper::getConfigOption('tender_application_statuses', 'code')[$code]);
+        return pb2bTenderApplicationStatus::tryFrom($code) !== null;
     }
 
     public static function isAllowedApprovalStatus(string $code): bool
@@ -53,55 +65,47 @@ class pb2bTenderApplication extends pb2bWaproObject
         return isset(pb2bWaproHelper::getConfigOption('tender_application_admission_statuses', 'code')[$code]);
     }
 
-    public static function isAllowedTransition(string $from, string $to): bool
+    public function isSubmitted(): bool
     {
-        if ($from === $to) {
-            return true;
-        }
-        $matrix = (array) pb2bWaproHelper::getConfigOption('tender_application_status_transitions');
-        $allowed = $matrix[$from] ?? array();
-
-        return in_array($to, $allowed, true);
+        return in_array($this->getStatusCode(), pb2bTenderApplicationStatus::submittedStatuses(), true);
     }
 
     public function canSubmit(): bool
     {
-        return (int) ($this->id ?? 0) > 0
-            && self::isAllowedTransition($this->getStatusCode(), self::STATUS_SUBMITTED);
+        return (int) $this->id > 0 && $this->getStatusCode() === self::STATUS_DRAFT;
     }
 
-    public function canEdit(pb2bTender $tender): bool
+    public function canEdit(): bool
     {
-        return $this->canChangeInTender($tender)
-            && in_array($this->getStatusCode(), array(self::STATUS_DRAFT, self::STATUS_SUBMITTED), true);
+        return $this->getStatusCode() === self::STATUS_DRAFT || $this->isSubmitted();
     }
 
+    //TODO переделать под системный дизайн код 
     private function canChangeInTender(pb2bTender $tender): bool
     {
         return (int) $this->id > 0
             && (int) $this->data['tender_id'] === (int) $tender->id
             && pb2bTenderStatus::tryFromId((int) $tender->data['status']) === pb2bTenderStatus::PUBLISHED
-            && !$tender->isReceptionDeadlinePassed();
+            && $tender->isApplicationDeadlineOpen();
     }
 
     public function canWithdraw(?pb2bTender $tender = null): bool
     {
         return (int) ($this->id ?? 0) > 0
             && ($tender === null || $this->canChangeInTender($tender))
-            && self::isAllowedTransition($this->getStatusCode(), self::STATUS_WITHDRAWN);
+            && pb2bTenderApplicationStatusService::isAllowedTransition($this->getStatusCode(), self::STATUS_WITHDRAWN);
     }
 
     /**
      * @return array{error: bool, message?: string}
      */
-    public function applySubmit(): array
+    public function applySubmit(?int $docflow_request_id = null): array
     {
-        if (!$this->canSubmit()) {
-            return array('error' => true, 'message' => 'Нельзя подать заявку');
-        }
+        if (!$this->canSubmit()) return array('error' => true, 'message' => 'Нельзя подать заявку');
 
         $data = $this->data;
         $data['status'] = self::STATUS_SUBMITTED;
+        $data['docflow_request_id'] = $docflow_request_id;
         $data['submitted_at'] = date('Y-m-d H:i:s');
 
         return $this->save($data);
@@ -112,10 +116,7 @@ class pb2bTenderApplication extends pb2bWaproObject
      */
     public function applyWithdraw(): array
     {
-        if (!$this->canWithdraw()) {
-            return array('error' => true, 'message' => 'Нельзя отозвать заявку');
-        }
-
+        if (!$this->canWithdraw()) return array('error' => true, 'message' => 'Нельзя отозвать заявку');
         $data = $this->data;
         $data['status'] = self::STATUS_WITHDRAWN;
         $data['withdrawn_at'] = date('Y-m-d H:i:s');
@@ -123,21 +124,42 @@ class pb2bTenderApplication extends pb2bWaproObject
         return $this->save($data);
     }
 
-    public function markNonPriceDone(): array
+    public function linkApprovalRequest(pb2bDocflowRequest $request): void
     {
-        $data = $this->data;
-        $data['nonprice_done'] = 1;
+        $data = array('docflow_request_id' => (int) $request->id);
+        if (!$this->model->updateByField(array('id' => $this->id, 'status' => self::STATUS_DRAFT), $data))
+            throw new waException('Не удалось связать заявку с запросом одобрения', pb2bHttpStatus::CONFLICT);
+        $this->data['docflow_request_id'] = (int) $request->id;
+    }
 
-        return $this->save($data);
+    public function isCriteriaStepCompleted(): bool
+    {
+        return !empty($this->data['criteria_status']);
+    }
+
+    public function markCriteriaCompleted(): array
+    {
+        if (!$this->id) return array('error' => true, 'message' => 'Заявка не найдена');
+
+        $data = array('criteria_status' => 1);
+        if (isset($this->model->fields['update_datetime'])) $data['update_datetime'] = date('Y-m-d H:i:s');
+        if (!$this->model->updateById($this->id, $data)) return array('error' => true, 'message' => 'Не удалось отметить критерии заполненными');
+        foreach ($data as $field => $value) $this->data[$field] = $value;
+
+        return array('error' => false);
     }
 
     protected function preSave(array &$data): array
     {
+        if ($this->id) {
+            unset($data['criteria_status']);
+        } elseif (isset($data['criteria_status']) && (string) $data['criteria_status'] !== '0') {
+            return array('error' => true, 'message' => 'Начальный статус критериев должен быть 0 или пустым');
+        }
+
         $data['tender_id'] = (int) ($data['tender_id'] ?? 0);
         $data['supplier_company_id'] = (int) ($data['supplier_company_id'] ?? 0);
         $data['status'] = trim((string) ($data['status'] ?? ''));
-        $data['nonprice_done'] = !empty($data['nonprice_done']) ? 1 : 0;
-        $data['approval_status'] = trim((string) ($data['approval_status'] ?? ''));
         $data['qualification_status'] = trim((string) ($data['qualification_status'] ?? ''));
         $data['admission_status'] = trim((string) ($data['admission_status'] ?? ''));
 
@@ -160,9 +182,6 @@ class pb2bTenderApplication extends pb2bWaproObject
             if ($data['status'] === '') {
                 $data['status'] = self::STATUS_DRAFT;
             }
-            if ($data['approval_status'] === '') {
-                $data['approval_status'] = 'pending';
-            }
             if ($data['qualification_status'] === '') {
                 $data['qualification_status'] = 'pending';
             }
@@ -180,9 +199,6 @@ class pb2bTenderApplication extends pb2bWaproObject
         if (!self::isAllowedStatus($data['status'])) {
             return array('error' => true, 'message' => 'Неверный статус заявки');
         }
-        if (!self::isAllowedApprovalStatus($data['approval_status'])) {
-            return array('error' => true, 'message' => 'Неверный статус одобрения');
-        }
         if (!self::isAllowedQualificationStatus($data['qualification_status'])) {
             return array('error' => true, 'message' => 'Неверный статус квалификации');
         }
@@ -196,7 +212,7 @@ class pb2bTenderApplication extends pb2bWaproObject
             }
         } else {
             $from = $this->getStatusCode();
-            if ($from !== '' && !self::isAllowedTransition($from, $data['status'])) {
+            if ($from !== '' && !pb2bTenderApplicationStatusService::isAllowedTransition($from, $data['status'])) {
                 return array('error' => true, 'message' => 'Недопустимый переход статуса заявки');
             }
         }

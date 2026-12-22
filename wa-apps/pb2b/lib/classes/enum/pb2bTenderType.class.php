@@ -15,6 +15,11 @@ enum pb2bTenderType: string
         return self::tryFrom((string) ($values[$id]['code'] ?? ''));
     }
 
+    public function name(): string
+    {
+        return pb2bWaproHelper::getConfigOption('tender_types', 'code')[$this->value]['name'] ?? '';
+    }
+
     public function id(): int
     {
         $types = (array) pb2bWaproHelper::getConfigOption('tender_types', 'code');

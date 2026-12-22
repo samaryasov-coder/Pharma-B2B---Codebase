@@ -12,7 +12,8 @@ enum pb2bTenderPageTab: string
     case NOTICE = 'notice';
     case LOTS = 'lots';
     case DOCUMENTS = 'documents';
-    case NON_PRICE = 'nonPrice';
+    case CRITERIA = 'criteria';
+    case APPROVAL = 'approval';
     case PROCUREMENT_DOCS = 'procurementDocs';
     case POSITIONS = 'positions';
 
@@ -20,7 +21,7 @@ enum pb2bTenderPageTab: string
     {
         return match ($this) {
             self::TENDER_INFO => 'Информация о тендере',
-            self::REQUESTED_DOCUMENTS => 'Запрашиваемые документы',
+            self::REQUESTED_DOCUMENTS => 'Отправленные документы',
             self::OVERVIEW => 'Обзор',
             self::QUESTIONS => 'Вопросы',
             self::PARTICIPANTS => 'Участники',
@@ -29,7 +30,8 @@ enum pb2bTenderPageTab: string
             self::NOTICE => 'Извещение',
             self::LOTS => 'Лоты',
             self::DOCUMENTS => 'Документы',
-            self::NON_PRICE => 'Неценовые критерии',
+            self::CRITERIA => 'Неценовые критерии',
+            self::APPROVAL => 'Одобрение поставщика',
             self::PROCUREMENT_DOCS => 'Закупочная документация',
             self::POSITIONS => 'Позиции',
         };
@@ -62,17 +64,14 @@ enum pb2bTenderPageTab: string
         return $tab;
     }
 
-    public static function buyerTender(int $participants_count, bool $results_enabled): array
+    public static function buyerTender(): array
     {
         return array(
             self::OVERVIEW->toArray(true),
             self::QUESTIONS->toArray(true),
-            self::PARTICIPANTS->toArray(count: $participants_count),
+            self::PARTICIPANTS->toArray(),
             self::EVALUATION->toArray(null, false),
-            self::RESULTS->toArray(
-                disabled: !$results_enabled,
-                title: $results_enabled ? '' : 'Доступно после начала рассмотрения заявок'
-            ),
+            self::RESULTS->toArray(),
         );
     }
 
@@ -85,14 +84,17 @@ enum pb2bTenderPageTab: string
         );
     }
 
-    public static function buyerApplication(): array
+    public static function buyerApplication(bool $approval_required = false): array
     {
-        return array(
+        $tabs = array(
             self::NOTICE->toArray(),
             self::LOTS->toArray(true),
             self::DOCUMENTS->toArray(),
-            self::NON_PRICE->toArray(),
+            self::CRITERIA->toArray(),
         );
+        if ($approval_required) $tabs[] = self::APPROVAL->toArray();
+
+        return $tabs;
     }
 
     public static function supplierApplication(): array
@@ -101,7 +103,7 @@ enum pb2bTenderPageTab: string
             self::TENDER_INFO->supplierApplicationTab(true),
             self::POSITIONS->supplierApplicationTab(),
             self::REQUESTED_DOCUMENTS->supplierApplicationTab(),
-            self::NON_PRICE->supplierApplicationTab(),
+            self::CRITERIA->supplierApplicationTab(),
         );
     }
 
@@ -111,7 +113,7 @@ enum pb2bTenderPageTab: string
             self::TENDER_INFO => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-notice.html',
             self::POSITIONS => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-positions.html',
             self::REQUESTED_DOCUMENTS => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-documents.html',
-            self::NON_PRICE => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-nonprice.html',
+            self::CRITERIA => 'html/cabinet/supplier/tender/partials/tender-application/tender-application-criteria.html',
             default => null,
         };
 
@@ -129,7 +131,7 @@ enum pb2bTenderPageTab: string
             self::POSITIONS->toArray(count: $items_count),
             self::DOCUMENTS->toArray(count: $documents_count),
             self::QUESTIONS->toArray(),
-            self::NON_PRICE->toArray(),
+            self::CRITERIA->toArray(),
         );
     }
 }

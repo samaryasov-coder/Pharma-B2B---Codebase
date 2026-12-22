@@ -1,0 +1,146 @@
+.tender-criteria {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    min-width: 0;
+    padding: 0 24px;
+}
+
+.tender-criteria__notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--gray-300);
+    border-radius: 12px;
+    background: var(--gray-50);
+    color: var(--gray-900);
+    font: var(--text-font-l2);
+}
+
+.tender-criteria__notice svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.tender-criteria__list {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    min-width: 0;
+}
+
+.tender-criteria__criterion {
+    gap: 34px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--gray-200);
+}
+
+.tender-criteria__criterion > .detail-field {
+    gap: 4px;
+}
+
+.tender-criteria__answer {
+    min-width: 0;
+    width: 440px;
+    max-width: 100%;
+}
+
+.tender-criteria__criterion .detail-field__value {
+    font: var(--text-font-p2);
+    font-weight: var(--font-weight-regular);
+}
+
+.tender-criteria--application {
+    box-sizing: border-box;
+    padding: 24px;
+    border: 1px solid var(--gray-200);
+    border-radius: var(--table-border-radius);
+    background: var(--white);
+}
+
+.tender-criteria--application .tender-criteria__list {
+    gap: 16px;
+}
+
+.tender-criteria--application .tender-criteria__criterion {
+    gap: 24px;
+    padding-bottom: 16px;
+}
+
+.tender-criteria--application .tender-criteria__criterion:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.tender-criteria--application .detail-field__label {
+    font: var(--text-font-p2);
+}
+
+.tender-criteria--application .detail-field__value {
+    font: var(--text-font-p3);
+    font-weight: var(--font-weight-regular);
+}
+
+.tender-criteria--application .tender-criteria__answer {
+    width: 100%;
+}
+
+.tender-criteria--application .checkbox .checkmark {
+    --cr--border-color: var(--gray-200);
+    --cr-bg-color: var(--gray-50);
+    --cr-bg-color-checked: var(--gray-300);
+    border-width: 1px;
+}
+
+.tender-criteria__file {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    overflow-wrap: anywhere;
+    font: var(--text-font-p3);
+    font-weight: var(--font-weight-regular);
+}
+
+.tender-criteria__file-type {
+    display: flex;
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    border-radius: var(--table-border-radius);
+    background: var(--gray-100);
+    color: var(--gray-500);
+    font: var(--text-font-l3);
+    font-weight: var(--font-weight-medium);
+}
+
+.tender-criteria__file-status {
+    color: var(--gray-500);
+    font: var(--text-font-p4);
+    font-weight: var(--font-weight-medium);
+}
+
+.tender-criteria__date {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: min(100%, 244px);
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--table-border-radius);
+    background: var(--gray-50);
+    color: var(--gray-600);
+    font: var(--text-font-p3);
+    font-weight: var(--font-weight-regular);
+}
+
+.tender-criteria__date svg {
+    width: 20px;
+    height: 20px;
+}

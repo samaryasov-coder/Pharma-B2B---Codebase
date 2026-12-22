@@ -26,6 +26,22 @@ class pb2bTenderItem extends pb2bWaproObject
             return array('error' => true, 'message' => 'Количество должно быть больше нуля');
         }
 
+        $price = $data['price_without_vat'] ?? null;
+        $rate = trim((string) ($data['vat_rate'] ?? ''));
+        if ($price === null || $price === '') {
+            $data['price_with_vat'] = null;
+            $data['total_price_without_vat'] = null;
+            $data['vat_amount'] = null;
+            $data['total_price_with_vat'] = null;
+        } else {
+            $price = (float) $price;
+            $data['total_price_without_vat'] = round($price * $data['qty'], 2);
+            $vat_rate = (float) str_replace(',', '.', $rate);
+            $data['price_with_vat'] = round($price * (1 + $vat_rate / 100), 2);
+            $data['vat_amount'] = round($data['total_price_without_vat'] * $vat_rate / 100, 2);
+            $data['total_price_with_vat'] = round($data['total_price_without_vat'] + $data['vat_amount'], 2);
+        }
+
         return parent::preSave($data);
     }
 }

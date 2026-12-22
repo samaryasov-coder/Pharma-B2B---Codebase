@@ -1,0 +1,67 @@
+<div class="tender-criteria tender-criteria--application" aria-label="Неценовые критерии">
+    {if $criteria}
+        <div class="tender-criteria__list">
+            {foreach $criteria as $criterion}
+                {assign var=answer value=null}
+                {foreach $application_criteria as $item}
+                    {if $item->data.criterion_id == $criterion.id}
+                        {assign var=answer value=$item}
+                        {break}
+                    {/if}
+                {/foreach}
+                <section class="detail-field tender-criteria__criterion">
+                    <div class="detail-field">
+                        <h3 class="detail-field__label">{$criterion.name|default:'Критерий'|escape}{if $criterion.is_mandatory} <span class="prequal-parameter__required" aria-label="Обязательный критерий">*</span>{/if}</h3>
+                        {if $criterion.description}
+                            <p class="detail-field__value">{$criterion.description|escape|nl2br}</p>
+                        {/if}
+                    </div>
+                    <div class="tender-criteria__answer">
+                        {if $criterion.type == 'confirmation'}
+                            {if $answer !== null}
+                                <label class="checkbox">
+                                    <input type="checkbox" disabled{if $answer->data.confirmed} checked{/if}>
+                                    <span class="checkmark" aria-hidden="true"></span>
+                                    <span class="input-label">{$criterion.confirmation_text|default:'Подтверждаю'|escape}</span>
+                                </label>
+                            {else}
+                                <p class="detail-field__value">Ответ не заполнен</p>
+                            {/if}
+                        {elseif $criterion.type == 'file'}
+                            {if $answer && $answer->data.file_link_id}
+                                {capture assign=application_file_url}/api/supplier/tender/{$tender->id|intval}/applications/{$application->id|intval}/criteria/{$criterion.id|intval}/file/{/capture}
+                                {assign var=criterion_file_extension value=$answer->data.file_name|regex_replace:'/^.*\.([a-zA-Z0-9]{1,5})$|^.*$/':'$1'}
+                                <div class="tender-criteria__file">
+                                    <span class="tender-criteria__file-type" aria-hidden="true">{$criterion_file_extension|default:'Файл'|upper|escape}</span>
+                                    <div>
+                                        <div>{$answer->data.file_name|default:'Прикреплённый файл'|escape}</div>
+                                        <div class="tender-criteria__file-status">Файл загружен</div>
+                                    </div>
+                                    {include file="html/cabinet/supplier/tender/partials/tender-application/tender-application-file.html" application_file_name='' application_file_url=$application_file_url}
+                                </div>
+                            {else}
+                                <p class="detail-field__value">Файл не приложен</p>
+                            {/if}
+                        {elseif $criterion.type == 'date'}
+                            {if $answer && $answer->data.value}
+                                <div class="tender-criteria__date">
+                                    <time datetime="{$answer->data.value|date_format:'%Y-%m-%d'|escape}">{$answer->data.value|date_format:'%d.%m.%Y'|escape}</time>
+                                    <svg aria-hidden="true"><use href="#icon-calendar"></use></svg>
+                                </div>
+                            {else}
+                                <p class="detail-field__value">Ответ не заполнен</p>
+                            {/if}
+                        {else}
+                            <p class="detail-field__value">{if $answer && $answer->data.value|default:'' !== ''}{$answer->data.value|escape|nl2br}{else}Ответ не заполнен{/if}</p>
+                        {/if}
+                    </div>
+                </section>
+            {/foreach}
+        </div>
+    {else}
+        <div class="empty-container">
+            <span class="title">Нет критериев</span>
+            <span class="des">В этом тендере организатор не добавил неценовые критерии.</span>
+        </div>
+    {/if}
+</div>

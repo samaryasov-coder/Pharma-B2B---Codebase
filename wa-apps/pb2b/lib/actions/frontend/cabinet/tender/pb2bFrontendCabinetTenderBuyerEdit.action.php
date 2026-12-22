@@ -33,8 +33,8 @@ class pb2bFrontendCabinetTenderBuyerEditAction extends pb2bFrontendCabinetAction
             $type_id,
             $tender_id,
             true,
-            pb2bTender::getCreateSteps($type_code),
-            pb2bTender::getCreateTitle($type_code, true),
+            pb2bTenderService::getCreateSteps($type_code),
+            pb2bTenderService::getCreateTitle($type_code, true),
             $detail
         );
         $this->renderTenderFormTemplate();

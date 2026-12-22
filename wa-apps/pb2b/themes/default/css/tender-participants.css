@@ -74,14 +74,16 @@
     gap: 16px;
 }
 
-.tender-participant-card {
+button.tender-participant-card {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 24px;
     width: 100%;
     margin: 0;
-    padding: 12px 16px;
+    padding: 11px 15px;
+    box-shadow: none;
+    letter-spacing: 0;
     border: 1px solid var(--gray-200);
     border-radius: 18px;
     background: #fff;
@@ -166,7 +168,7 @@
     justify-content: center;
     gap: 8px;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 590px;
 }
 
 .tender-participant-card__head {
@@ -179,17 +181,15 @@
 .tender-participant-card__title {
     margin: 0;
     min-width: 0;
-    font-size: 20px;
-    font-weight: var(--font-weight-semibold);
-    line-height: 28px;
-    color: var(--gray-900);
+    font: var(--text-font-h3);
+    color: var(--black);
     word-break: break-word;
 }
 
 .tender-participant-card__badges {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 16px;
 }
 
 .tender-participant-card__badge {
@@ -198,9 +198,7 @@
     gap: 8px;
     padding: 4px 8px;
     border-radius: 8px;
-    font-size: 14px;
-    font-weight: var(--font-weight-semibold);
-    line-height: 14px;
+    font: var(--text-font-l3);
     background: var(--gray-100);
     color: var(--gray-700);
     white-space: nowrap;
@@ -219,8 +217,17 @@
 }
 
 .tender-participant-card__badge.is-ok {
-    background: #ecfdf3;
-    color: #027a48;
+    background: var(--green-100);
+    color: var(--success-dark);
+}
+
+.tender-participant-card__badge.is-ok .tender-participant-card__badge-icon {
+    background: url("../img/icons/cabinet/shield-check.svg") center no-repeat;
+}
+
+.tender-participant-card__badge.is-ok svg,
+.tender-participant-card__chat svg {
+    display: none;
 }
 
 .tender-participant-card__badge.is-wait {
@@ -239,8 +246,9 @@
     align-items: center;
     gap: 12px;
     margin: 0;
-    font-size: 14px;
-    line-height: 20px;
+    font: var(--text-font-p3);
+    font-weight: var(--font-weight-regular);
+    overflow-wrap: anywhere;
     color: var(--gray-900);
 }
 
@@ -252,7 +260,7 @@
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background: var(--gray-300);
+    background: var(--gray-400);
     flex-shrink: 0;
 }
 
@@ -276,41 +284,35 @@
     padding: 0;
     border: 1px solid var(--gray-200);
     border-radius: 12px;
-    background: #fff;
-    color: var(--gray-900);
+    background: url("../img/icons/cabinet/chat-bubble-oval-left.svg") center no-repeat;
     cursor: default;
     box-sizing: border-box;
     flex-shrink: 0;
 }
 
-.tender-participant-card__chat svg {
-    width: 17px;
-    height: 16px;
-}
-
 .tender-participant-card__chat:hover {
-    background: var(--gray-50);
+    background-color: var(--gray-50);
 }
 
 .tender-participant-card__chat[disabled],
 .tender-participant-card__chat.is-disabled {
-    opacity: 0.55;
     cursor: not-allowed;
 }
 
 .tender-participant-card__divider {
     align-self: stretch;
     width: 1px;
-    min-height: 28px;
-    background: var(--gray-200);
+    height: 44px;
+    margin: 0 2px;
+    background: url("../img/icons/cabinet/participant-divider.svg") center no-repeat;
     flex-shrink: 0;
 }
 
 .tender-participant-card__status-wrap {
     display: flex;
     align-items: center;
-    justify-content: center;
-    min-width: 140px;
+    justify-content: flex-end;
+    width: 157px;
 }
 
 .tender-participant-card__status {
@@ -319,30 +321,27 @@
     justify-content: center;
     padding: 4px 8px;
     border-radius: 10px;
-    background: var(--primary-100, #e3f1ff);
-    color: var(--status-info-text, #175cd3);
-    font-size: 14px;
-    font-weight: var(--font-weight-semibold);
-    line-height: 20px;
+    background: var(--primary-100);
+    color: var(--primary-700);
+    font: var(--text-font-l2);
+    line-height: 1.42;
     white-space: nowrap;
 }
 
-.tender-participant-card__status.is-withdrawn,
-.tender-participant-card__status.is-draft {
+.tender-participant-card__status.is-withdrawn {
     background: var(--gray-100);
     color: var(--gray-600);
 }
 
-.tender-participant-card__status.is-submitted {
-    background: var(--primary-100, #e3f1ff);
-    color: var(--status-info-text, #175cd3);
-}
-
 @media (max-width: 900px) {
-    .tender-participant-card {
+    button.tender-participant-card {
         flex-direction: column;
         align-items: stretch;
         gap: 16px;
+    }
+
+    .tender-participant-card__main {
+        flex: none;
     }
 
     .tender-participant-card__side {
@@ -351,7 +350,7 @@
     }
 
     .tender-participant-card__status-wrap {
-        min-width: 0;
+        width: auto;
         justify-content: flex-start;
     }
 }

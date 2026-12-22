@@ -1,3 +1,4 @@
+{assign var=review_started value=$tender->isReviewStarted()}
 <div
     class="tab-content tender-page__panel tender-page__panel--results"
     data-tab="results"
@@ -57,7 +58,7 @@
                     <button
                         type="button"
                         class="button secondary js-buyer-winner-finish-wo"
-                        {if !$permissions.can_select_winner}hidden{/if}
+                        {if !$can_select_winner}hidden{/if}
                     >
                         Завершить без победителя
                     </button>
@@ -65,7 +66,7 @@
                         type="button"
                         class="button primary js-buyer-winner-complete"
                         disabled
-                        {if !$permissions.can_select_winner}hidden{/if}
+                        {if !$can_select_winner}hidden{/if}
                     >
                         Завершить выбор победителя
                     </button>
@@ -74,7 +75,7 @@
 
             <div
                 class="buyer-tender-results__method js-buyer-results-method"
-                {if !$tender_data.itemized_enabled || !$permissions.can_select_winner}hidden{/if}
+                {if !$tender_data.itemized_enabled || !$can_select_winner}hidden{/if}
             >
                 <p class="buyer-tender-results__method-label" id="buyer-results-method-label">
                     Метод выбора победителя

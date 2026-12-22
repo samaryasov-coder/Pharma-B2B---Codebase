@@ -2,6 +2,37 @@
 
 class pb2bTender extends pb2bWaproObject
 {
+    public function getStatus(): ?pb2bTenderStatus
+    {
+        return pb2bTenderStatus::tryFromId((int) ($this->data['status'] ?? 0));
+    }
+
+    public function getType(): ?pb2bTenderType
+    {
+        return pb2bTenderType::tryFromId((int) ($this->data['type'] ?? 0));
+    }
+
+    private function hasStatus(array $allowed): bool
+    {
+        return in_array($this->getStatus(), $allowed, true);
+    }
+
+    public function getApplications(): array
+    {
+        $collection = new pb2bTenderApplicationCollection('tender_id=' . (int) $this->id);
+        return $collection->getCollection(array(
+            'key' => false,
+            'select' => array('id' => null, 'status' => null, 'submitted_at' => null),
+            'order' => array('submitted_at' => 'DESC', 'id' => 'DESC'),
+        ));
+    }
+
+    //выдаёт свою компанию организатора 
+    public function getOrganizer(): ?pb2bCompany
+    {
+        $company = new pb2bCompany((int) ($this->data['organizer_company_id'] ?? 0));
+        return $company->id ? $company : null;
+    }
     /** Находит заявку поставщика на этот тендер или возвращает null. */
     public function getApplicationBySupplier(int $company_id): ?pb2bTenderApplication
     {
@@ -10,6 +41,32 @@ class pb2bTender extends pb2bWaproObject
             'supplier_company_id' => $company_id,
         ));
         return $application ? new pb2bTenderApplication((int) $application['id']) : null;
+    }
+
+    // получение доп данных тендера
+    public function getDocuments(?string $kind = null): array
+    {
+        return (new pb2bTenderDocumentCollection())->getByTenderId((int) $this->id, $kind);
+    }
+
+    public function getItems(bool $hide_price = false): array
+    {
+        return (new pb2bTenderItemCollection())->getByTenderId((int) $this->id, $hide_price);
+    }
+
+    public function getClassifiers(): array
+    {
+        return (new pb2bTenderClassifierCollection())->getByTenderId((int) $this->id);
+    }
+
+    public function getInvitations(): array
+    {
+        return (new pb2bTenderInvitationCollection())->getByTenderId((int) $this->id);
+    }
+    
+    public function getCriteria(): array
+    {
+        return (new pb2bTenderCriterionCollection())->getByTenderId((int) $this->id);
     }
 
     protected function preSave(array &$data): array
@@ -121,6 +178,21 @@ class pb2bTender extends pb2bWaproObject
             $data[$dt_field] = $mysql_dt;
         }
 
+        if (!empty($data['end_at'])) {
+            $end = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $data['end_at'], new DateTimeZone('Europe/Moscow'));
+            if ($end && $end->getTimestamp() <= time()) {
+                throw new pb2bValidationException(
+                    'Конечный срок подачи заявок должен быть позже текущего времени',
+                    array(array(
+                        'step' => 'purchase_params',
+                        'field' => 'end_at',
+                        'message' => 'Выберите время позже текущего',
+                    )),
+                    pb2bHttpStatus::BAD_REQUEST
+                );
+            }
+        }
+
         return parent::preSave($data);
     }
 
@@ -132,119 +204,28 @@ class pb2bTender extends pb2bWaproObject
         }
     }
 
-
-    /**
-     * Строка tender_types по code или null.
-     */
-    public static function getTypeConfigByCode(string $type_code): ?array
+    //Проверят можно ли подать заявку и выдаёт исключение если нет
+    public function assertApplicationOpen(): void
     {
-        $type_code = trim($type_code);
-        if ($type_code === '') return null;
-        $by_code = (array) pb2bWaproHelper::getConfigOption('tender_types', 'code');
-        $row = $by_code[$type_code] ?? null;
-        return is_array($row) ? $row : null;
+        if ($this->getStatus() !== pb2bTenderStatus::PUBLISHED)
+            throw new waException('Приём заявок закрыт', pb2bHttpStatus::CONFLICT);
+
+        if (!$this->isApplicationDeadlineOpen()) throw new waException('Срок подачи заявок истёк', pb2bHttpStatus::CONFLICT);
     }
 
-    /**
-     * Шаги мастера создания/редактирования для типа (key + label, порядок из config).
-     *
-     * @return list<array{key: string, label: string}>
-     */
-    public static function getCreateSteps(string $type_code): array
+    //Проверяет, открыт ли срок подачи заявок. Время end_at в базе указано по Москве.
+    public function isApplicationDeadlineOpen(?DateTimeInterface $now = null): bool
     {
-        $row = self::getTypeConfigByCode($type_code);
-        if ($row === null) {
-            return array();
-        }
+        $datetime = trim((string) ($this->data['end_at'] ?? ''));
+        if ($datetime === '' || strpos($datetime, '0000-00-00') === 0) return true;
 
-        $raw = $row['create_steps'] ?? null;
-        if (!is_array($raw) || !$raw) {
-            return array();
-        }
+        list($valid, $normalized) = pb2bWaproHelper::normalizeDatetimeValueForMysql($datetime);
+        if (!$valid || !$normalized) return true;
 
-        $steps = array();
-        foreach ($raw as $step) {
-            if (!is_array($step)) {
-                continue;
-            }
-            $key = trim((string) ($step['key'] ?? ''));
-            if ($key === '') {
-                continue;
-            }
-            $label = trim((string) ($step['label'] ?? ''));
-            $steps[] = array(
-                'key' => $key,
-                'label' => $label !== '' ? $label : $key,
-            );
-        }
+        $end = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $normalized, new DateTimeZone('Europe/Moscow'));
+        if (!$end) return true;
 
-        return $steps;
-    }
-
-    /**
-     * Заголовок мастера создания: из config или «Редактирование …» при $edit.
-     */
-    public static function getCreateTitle(string $type_code, bool $edit = false): string
-    {
-        $row = self::getTypeConfigByCode($type_code);
-        $create_title = '';
-        if ($row !== null) {
-            $create_title = trim((string) ($row['create_title'] ?? ''));
-            if ($create_title === '') {
-                $create_title = trim((string) ($row['name'] ?? $type_code));
-            }
-        }
-        if ($create_title === '') {
-            $create_title = $type_code !== '' ? $type_code : 'процедуры';
-        }
-
-        if (!$edit) {
-            return $create_title;
-        }
-
-        if (mb_strpos($create_title, 'Создание') === 0) {
-            return 'Редактирование'.mb_substr($create_title, mb_strlen('Создание'));
-        }
-
-        return 'Редактирование: '.$create_title;
-    }
-
-    /**
-     * Список способов для модалки создания (порядок и тексты из config tender_types).
-     */
-    public static function getCreateModalMethods(): array
-    {
-        $types = (array) pb2bWaproHelper::getConfigOption('tender_types');
-        $methods = array();
-
-        foreach ($types as $row) {
-            if (!is_array($row) || empty($row['code'])) {
-                continue;
-            }
-            if (empty($row['show_in_create_modal'])) {
-                continue;
-            }
-            $code = (string) $row['code'];
-            $methods[] = array(
-                'id' => (int) ($row['id'] ?? 0),
-                'code' => $code,
-                'label' => (string) ($row['modal_name'] ?? $row['name'] ?? $code),
-                'description' => (string) ($row['description'] ?? ''),
-                'create_title' => (string) ($row['create_title'] ?? ($row['name'] ?? $code)),
-                'sort' => (int) ($row['create_modal_sort'] ?? 100),
-            );
-        }
-
-        usort($methods, static function (array $a, array $b): int {
-            return ($a['sort'] <=> $b['sort']) ?: ($a['id'] <=> $b['id']);
-        });
-
-        foreach ($methods as &$method) {
-            unset($method['sort']);
-        }
-        unset($method);
-
-        return $methods;
+        return $end->getTimestamp() > ($now ? $now->getTimestamp() : time());
     }
 
     public function isVisibleToSupplier(): bool
@@ -257,12 +238,12 @@ class pb2bTender extends pb2bWaproObject
     {
         if (!(int) $this->id || !empty($this->data['is_deleted']))  return false;
 
-        $status = pb2bTenderStatus::tryFromId((int) ($this->data['status'] ?? 0));
-        $type = pb2bTenderType::tryFromId((int) ($this->data['type'] ?? 0));
+        $status = $this->getStatus();
+        $type = $this->getType();
         if ($status !== pb2bTenderStatus::DRAFT && !($type === pb2bTenderType::PRICE_REQUEST && $status === pb2bTenderStatus::PUBLISHED)) {
             return false;
         }
-        if ($status !== pb2bTenderStatus::DRAFT && $this->isReceptionDeadlinePassed()) {
+        if ($status !== pb2bTenderStatus::DRAFT && !$this->isApplicationDeadlineOpen()) {
             return false;
         }
 
@@ -272,22 +253,7 @@ class pb2bTender extends pb2bWaproObject
         return $counts[pb2bTenderApplication::STATUS_SUBMITTED] + $counts[pb2bTenderApplication::STATUS_WITHDRAWN] === 0;
     }
 
-    // получение доп данных тендера
-    public function getDocuments(?string $kind = null): array
-    {
-        return (new pb2bTenderDocumentCollection())->getByTenderId((int) $this->id, $kind);
-    }
-
-    public function getItems(bool $hide_price = false): array
-    {
-        return (new pb2bTenderItemCollection())->getByTenderId((int) $this->id, $hide_price);
-    }
-
-    public function getClassifiers(): array
-    {
-        return (new pb2bTenderClassifierCollection())->getByTenderId((int) $this->id);
-    }
-
+    
 
     // проверка есть ли у этого тендера эта приглашённая компания
     public function hasInvitationFromSupplier(int $company_id): bool
@@ -304,22 +270,43 @@ class pb2bTender extends pb2bWaproObject
         return !empty($invitations);
     }
 
-    public function getInvitations(): array
+    /** Определяет есть ли не ценовые критерии. */
+    public function hasCriteria(): bool
     {
-        return (new pb2bTenderInvitationCollection())->getByTenderId((int) $this->id);
+        return (new pb2bTenderCriterionModel())->existsByField('tender_id', $this->id);
     }
 
-    //
-    public function getCriteria(): array
+    /** Определяет необходимо ли поставщику проходить одобрение. */
+    public function isApprovalRequired(): bool
     {
-        return (new pb2bTenderCriterionCollection())->getByTenderId((int) $this->id);
+        return !empty($this->data['approval_required']);
     }
 
+    /** Определяет по текущему статусу, началось ли рассмотрение заявок. */
+    public function isReviewStarted(): bool
+    {
+        return $this->hasStatus(pb2bTenderStatus::reviewStartedStatuses());
+    }
 
+    /** Определяет по текущему статусу, можно ли начать рассмотрение заявок. */
+    public function canStartReview(): bool
+    {
+        if ($this->getType() !== pb2bTenderType::PRICE_REQUEST) return false;
 
+        $status = $this->getStatus();
+        if ($status === pb2bTenderStatus::OPENING_APPLICATIONS) return true;
 
+        return $status === pb2bTenderStatus::PUBLISHED && !$this->isApplicationDeadlineOpen();
+    }
 
+    public function canSelectWinner(): bool
+    {
+        if (!empty($this->data['winner_selection_completed'])) return false;
+        $status = $this->getStatus();
+        return $status === pb2bTenderStatus::REVIEW_AND_ADMISSION || $status === pb2bTenderStatus::EVALUATION;
+    }
 
+    // это как-то связано с сохранением тендера, долгая цепочка пока не переделывал но очень бы хотелось
     private function applyTypeRules(array &$data): ?array
     {
         $type_id = array_key_exists('type', $data)
@@ -341,7 +328,7 @@ class pb2bTender extends pb2bWaproObject
         $type_code = (string) $type_row['code'];
         return $this->enforceOptionsForTypeCode($type_code, $data);
     }
-
+// это как-то связано с сохранением тендера, долгая цепочка пока не переделывал но очень бы хотелось
     private function typeForbidsRetenderingAndItemized(string $type_code): bool
     {
         return in_array($type_code, array(
@@ -350,7 +337,7 @@ class pb2bTender extends pb2bWaproObject
             pb2bTenderType::AUCTION->value,
         ), true);
     }
-
+// это как-то связано с сохранением тендера, долгая цепочка пока не переделывал но очень бы хотелось
     private function enforceOptionsForTypeCode(string $type_code, array &$data): ?array
     {
         $type = pb2bTenderType::tryFrom($type_code);
@@ -390,7 +377,7 @@ class pb2bTender extends pb2bWaproObject
 
         return null;
     }
-
+// это как-то связано с сохранением тендера, долгая цепочка пока не переделывал но очень бы хотелось
     private function rejectForbiddenOptionFlags(array $data): ?array
     {
         if (array_key_exists('retendering_enabled', $data) && !empty($data['retendering_enabled'])) {
@@ -401,7 +388,7 @@ class pb2bTender extends pb2bWaproObject
         }
         return null;
     }
-
+// это как-то связано с сохранением тендера, долгая цепочка пока не переделывал но очень бы хотелось
     private function clearForbiddenOptionFlagsIfTouched(array &$data): void
     {
         if (!array_key_exists('type', $data)
@@ -412,17 +399,7 @@ class pb2bTender extends pb2bWaproObject
         $data['retendering_enabled'] = 0;
         $data['itemized_enabled'] = 0;
     }
-
-    public function transitionTo(int $to_status_id, ?string $reason = null, ?waContact $actor = null): array
-    {
-        return (new pb2bTenderStatusService())->transition($this, $to_status_id, $reason, $actor);
-    }
-
-    public function publish(?string $reason = null, ?waContact $actor = null): array
-    {
-        return (new pb2bTenderStatusService())->publish($this, $reason, $actor);
-    }
-
+   // TODO это не должно тут быть!! 
     public function findDuplicateNumber(string $number, int $organizer_company_id): bool
     {
         if ($number === '' || $organizer_company_id <= 0) {
@@ -439,92 +416,9 @@ class pb2bTender extends pb2bWaproObject
         return (int) $row['id'] !== (int) $this->id;
     }
 
-    
+    // winnerSelection // TODO для этого всего же есть конфиг или словарь должен быть ну и гадость 
 
-    public function canSelectWinner(): bool
-    {
-        $status = pb2bTenderStatus::tryFromId((int) $this->data['status']);
-
-        return empty($this->data['winner_selection_completed'])
-            && in_array($status, array(
-                pb2bTenderStatus::REVIEW_AND_ADMISSION,
-                pb2bTenderStatus::EVALUATION,
-            ), true);
-    }
-
-    public function canStartReview(?DateTimeInterface $now = null): bool
-    {
-        if (!(int) $this->id || !empty($this->data['is_deleted'])
-            || pb2bTenderType::tryFromId((int) ($this->data['type'] ?? 0)) !== pb2bTenderType::PRICE_REQUEST) {
-            return false;
-        }
-
-        $status = pb2bTenderStatus::tryFromId((int) ($this->data['status'] ?? 0));
-
-        return $status === pb2bTenderStatus::OPENING_APPLICATIONS
-            || ($status === pb2bTenderStatus::PUBLISHED && $this->isReceptionDeadlinePassed($now));
-    }
-
-    public function isReviewStarted(): bool
-    {
-        $status = pb2bTenderStatus::tryFromId((int) ($this->data['status'] ?? 0));
-
-        return in_array($status, [
-            pb2bTenderStatus::REVIEW_AND_ADMISSION,
-            pb2bTenderStatus::REBIDDING,
-            pb2bTenderStatus::AUCTION,
-            pb2bTenderStatus::EVALUATION,
-            pb2bTenderStatus::SUMMARIZING_RESULTS,
-            pb2bTenderStatus::CONTRACT_SIGNING,
-            pb2bTenderStatus::ARCHIVED,
-        ], true);
-    }
-
-
-
-    /**
-     * Дедлайн приёма в Europe/Moscow: end_at в БД — «настенные» часы Москвы без TZ.
-     * Сервер может быть в UTC; сравнивать через strtotime/time() нельзя.
-     */
-    public function isReceptionDeadlinePassed(?DateTimeInterface $now = null): bool
-    {
-        return self::isReceptionDatetimePassed(
-            isset($this->data['end_at']) ? (string) $this->data['end_at'] : null,
-            $now
-        );
-    }
-
-    public static function isReceptionDatetimePassed(?string $datetime, ?DateTimeInterface $now = null): bool
-    {
-        $datetime = trim((string) $datetime);
-        if ($datetime === '' || strpos($datetime, '0000-00-00') === 0) {
-            return false;
-        }
-
-        list($valid, $normalized) = pb2bWaproHelper::normalizeDatetimeValueForMysql($datetime);
-        if (!$valid || !$normalized) {
-            return false;
-        }
-
-        $tz = new DateTimeZone('Europe/Moscow');
-        $end = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $normalized, $tz);
-        if (!$end) {
-            return false;
-        }
-
-        if ($now instanceof DateTimeInterface) {
-            $now_moscow = DateTimeImmutable::createFromInterface($now)->setTimezone($tz);
-        } else {
-            $now_moscow = new DateTimeImmutable('now', $tz);
-        }
-
-        return $end->getTimestamp() <= $now_moscow->getTimestamp();
-    }
-
-
-
-    // winnerSelection
-
+    // TODO переделать 
     /** Codes словаря tender_winner_selection_modes (в БД — id). */
     public static function winnerSelectionModeIdToCode(int $id): string
     {
@@ -537,6 +431,7 @@ class pb2bTender extends pb2bWaproObject
         return $code !== '' ? $code : 'none';
     }
 
+    // TODO переделать 
     /**
      * Code → id словаря. Неизвестный / пустой code → 0 (сервис отдаёт 400).
      */
@@ -552,11 +447,6 @@ class pb2bTender extends pb2bWaproObject
         }
 
         return (int) $by_code[$code]['id'];
-    }
-
-    public static function isAllowedWinnerSelectionModeCode(string $code): bool
-    {
-        return self::winnerSelectionModeCodeToId($code) > 0;
     }
 
     public function getWinnerSelectionModeId(): int

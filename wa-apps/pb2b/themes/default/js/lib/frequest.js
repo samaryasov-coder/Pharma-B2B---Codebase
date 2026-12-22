@@ -84,6 +84,7 @@
 
                 data: config.data,
                 dataType: config.dataType,
+                global: config.global !== false,
 
                 processData: config.processData,
                 contentType: config.contentType,

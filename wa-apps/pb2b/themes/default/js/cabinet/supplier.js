@@ -75,7 +75,8 @@
                 deferLoading: 0,
                 ajax: {
                     url: '/api/supplier/docflow/request/list/',
-                    type: 'GET'
+                    type: 'GET',
+                    dataSrc: 'payload'
                 },
                 columnDefs: [
                     ...$.Cabinet.getBaseColumnDefs(),
@@ -147,8 +148,8 @@
             this.$root = $(root);
             this.id = this.$root.data("id");
             this.cards = new Map();
-            this.$submitRequest = $(".submit-request");
-            this.$cancelRequest = $(".cancel-request");
+            this.$submitRequest = this.$root.find(".submit-request");
+            this.$cancelRequest = this.$root.find(".cancel-request");
             this.MAX_SIZE = 10 * 1024 * 1024;
 
             this.initCards();
@@ -163,6 +164,7 @@
             error:          "editable",
             error_format:   "editable",
             error_size:     "editable",
+            rejected:       "editable",
             server_edit:    "editable",
             server_locked:  "readonly"
         },
@@ -216,7 +218,7 @@
                     size: $.FileUtils.formatFileSize(raw.file.size),
                     text: "Документ загружен"
                 });
-                status = "server_edit";
+                status = raw.rejected ? "rejected" : "server_edit";
             }
             else {
                 file = this.createFileState();
@@ -240,6 +242,7 @@
 
             this.cards.set(id, next);
             this.renderCard(id);
+            this.onChange?.();
         },
 
 
@@ -269,6 +272,12 @@
                     case "save-comment":
                         this.handleSaveComment(id);
                         break;
+
+                    case "preview-file": {
+                        const file = this.cards.get(id)?.file;
+                        if (file?.url) window.open(file.url, '_blank', 'noopener');
+                        break;
+                    }
 
                     case "remove-file":
                         this.setState(id, {
@@ -317,7 +326,7 @@
             });
 
             $.AlertManager.showInfo(
-                `Документ <span class="huy">“${file.name}”</span> загружен и готов к отправке`,
+                `Документ <span class="huy">“${$("<span>").text(file.name).html()}”</span> загружен и готов к отправке`,
                 'Документ готов к отправке'
             );
         },
@@ -352,6 +361,7 @@
 
                 const p = $.fRequest({
                     url: "/api/supplier/docflow/request/file/upload/",
+                    global: false,
                     data: formData,
                     button: this.$submitRequest,
                     onSuccess: () => {
@@ -424,9 +434,13 @@
             const perms = this.getPermissions(state.status);
 
             const status = this.getStatusFromFile(state.file, state.status);
-            $card.find(".status.badge")
-                .text(status.text)
-                .attr("data-status", status.type);
+            const $badge = $card.find(".status.badge");
+            if (status.text && $badge.hasClass("badge--shared")) {
+                $badge.removeClass("warning success error brand").addClass(status.type);
+                $badge.find(".badge__text").text(status.text);
+            } else if (status.text) {
+                $badge.text(status.text).attr("data-status", status.type);
+            }
 
             $content.empty();
             $footer.empty();
@@ -485,7 +499,7 @@
         renderFile(file, status, perms) {
             const isLoading = status === "loading";
 
-            return $(`
+            const $file = $(`
                 <div class="file-item ${status}">
                     <span class="file-left">
                         <span class="file-ext icon square">
@@ -493,10 +507,10 @@
                         </span>
         
                         <div class="file-info">
-                            <span class="file-name">${file.name}</span>
+                            <span class="file-name"></span>
         
                             <span class="file-meta">
-                                <span class="file-status">${file.text}</span>
+                                <span class="file-status"></span>
                                 ${isLoading ? "" : `<span class="file-size">• ${file.size}</span>`}
                             </span>
                         </div>
@@ -518,25 +532,28 @@
                     </div>
                 </div>
             `);
+            $file.find(".file-name").text(file.name);
+            $file.find(".file-status").text(file.text);
+            return $file;
         },
 
         renderEditor(text) {
             return $(`
             <div class="comment-editor">
                 <div class="input-box">
-                    <input class="input" type="text" data-role="comment-input" value="${text}">
+                    <input class="input" type="text" data-role="comment-input">
                 </div>
             </div>
-        `);
+        `).find("input").val(text).end();
         },
 
         renderComment(text) {
             return $(`
             <div class="comment-block">
                 <span class="comment-title">Комментарий к предоставленному документу</span>
-                <span class="comment-text">${text}</span>
+                <span class="comment-text"></span>
             </div>
-        `);
+        `).find(".comment-text").text(text).end();
         },
 
 
@@ -553,6 +570,7 @@
                 case "error_format":     return { type: "error",   text: "Ошибка формата" };
                 case "error_size":       return { type: "error",   text: "Ошибка размера" };
                 case "error":            return { type: "error",   text: "Ошибка загрузки" };
+                case "rejected":
                 case "server_edit":      return {};
                 case "server_locked":    return {};
                 default:                 return { type: "warning", text: "Ожидает документ" };
@@ -651,8 +669,7 @@
                 $card.attr({
                     'data-id': parseInt(item.id, 10) || 0,
                     'data-type': type.code || '',
-                    'data-has-application': item.has_application ? '1' : '0',
-                    'data-application-submitted': item.application_status === 'submitted' ? '1' : '0'
+                    'data-url': item.url
                 });
                 $card.find('.js-date').text('Дата публикации: ' + formatDate(item.published_at, false));
                 const categories = item.categories || [];
@@ -676,8 +693,8 @@
                     ? item.organizer_type + ' "' + item.organizer + '"'
                     : item.organizer || '—';
                 $card.find('.js-organizer').text(organizer);
-                const budget = Number(item.budget);
-                $card.find('.supplier-tender-card__price-value').text(!Number(item.hide_initial_price) && budget > 0 ? budget.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽' : 'Не указан');
+                const totalPrice = Number(item.total_price_with_vat);
+                $card.find('.supplier-tender-card__price-value').text(!Number(item.hide_initial_price) && totalPrice > 0 ? totalPrice.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽' : 'Не указан');
                 $card.find('.supplier-tender-card__deadline-value').text(formatDate(item.end_at, true));
                 $list.append($card);
             });
@@ -716,17 +733,7 @@
                 event.preventDefault();
                 event.stopPropagation();
             }).on('click', '.supplier-tender-card', function () {
-                const id = parseInt($(this).attr('data-id'), 10) || 0;
-                if (id <= 0) return;
-                if ($(this).attr('data-type') === 'prequalification') {
-                    window.location.href = '/cabinet/supplier/prequal/' + id + '/';
-                    return;
-                }
-                const hasApp = $(this).attr('data-has-application') === '1';
-                const submitted = $(this).attr('data-application-submitted') === '1';
-                const base = '/cabinet/supplier/tender/' + id + '/';
-                window.location.href = hasApp && submitted
-                    ? base + 'application/' : base;
+                if (this.dataset.url) window.location.href = this.dataset.url;
             });
         },
 
@@ -922,6 +929,35 @@
                 defaultTab: firstTab,
                 contentScope: '.supplier-application__content'
             });
+            const $positions = $root.find('.js-application-position');
+            let net = 0;
+            let vat = 0;
+            let pricesComplete = true;
+            let vatComplete = true;
+            $positions.each(function () {
+                const quantity = this.dataset.quantity;
+                const price = this.dataset.price;
+                const rate = this.dataset.vat.trim().toLowerCase();
+                const match = rate.match(/^(\d+(?:[.,]\d+)?)\s*%?$/);
+                const percent = ['без ндс', 'безндс', 'no_vat', 'without_vat', 'none'].includes(rate)
+                    ? 0 : (match ? Number(match[1].replace(',', '.')) : NaN);
+                if (!Number.isFinite(percent) || percent > 100) vatComplete = false;
+                if (quantity === '' || price === '') {
+                    pricesComplete = false;
+                    return;
+                }
+                const amount = Math.round(Number(quantity) * Number(price) * 100);
+                net += amount;
+                if (Number.isFinite(percent) && percent <= 100) vat += Math.round(amount * percent / 100);
+            });
+            const format = value => (value / 100).toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
+            if (pricesComplete) $root.find('.js-application-total-net').text(format(net));
+            if (pricesComplete && vatComplete) {
+                $root.find('.js-application-total-vat').text(format(vat));
+                $root.find('.js-application-total-gross').text(format(net + vat));
+            }
+            $root.find('.js-application-prices-incomplete').prop('hidden', pricesComplete);
+            $root.find('.js-application-vat-incomplete').prop('hidden', !pricesComplete || vatComplete);
             $root.off('.tenderApplication').on('click.tenderApplication', '.js-application-copy', function (event) {
                 event.preventDefault();
                 const $button = $(this);
@@ -945,7 +981,7 @@
                     return;
                 }
                 const $button = $(this);
-                const $error = $root.find('.js-application-error');
+                const $error = $button.closest('.supplier-application__aside').find('.js-application-error');
                 const fail = function (reply) {
                     busy = false;
                     $button.prop('disabled', false).removeClass('loading');
@@ -967,274 +1003,477 @@
     });
     $.Cabinet.registerPage('participation', {
         init: function (root) {
-            const $root = $(root);
-            const api = '/api/supplier/tender/' + root.dataset.id;
-            const applicationUrl = '/cabinet/supplier/tender/' + root.dataset.id + '/application/';
-            const $actions = $root.find('.js-participation-save-next, .js-participation-submit');
-            const $uploads = $root.find('.js-participation-criterion-file, .js-participation-doc-file');
-            const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
-            let pendingUploads = 0;
-            let saving = false;
+            if (this.root === root) return;
+            this.root = root;
+            this.api = '/api/supplier/tender/' + encodeURIComponent(root.dataset.id);
+            this.$criteria = $(root).find('.js-participation-criteria');
+            this.$continue = $(root).find('.js-participation-save-next');
+            this.approval = null;
+            this.proposalDocuments = null;
+            this.savedProposalDocuments = [];
+            this.requiresDocuments = false;
+            this.canEdit = false;
+            this.criteriaChanged = false;
+            this.saving = false;
+            this.pendingUploads = 0;
+            this.requestId = 0;
+            this.bindEvents();
+            this.proposalTabs = new TabsManager({
+                container: $(root).find('.js-participation-proposal'),
+                contentScope: '.tabs-content',
+                defaultTab: 'positions',
+                hashSync: false,
+                onChange: ({tab, prevTab}) => {
+                    if (prevTab && tab !== prevTab) this.loadStep('proposal', true);
+                }
+            });
+            this.loadStep(root.dataset.currentStep);
+        },
 
-            function updateActions() {
-                $actions.prop('disabled', saving || pendingUploads > 0);
-                $uploads.filter(':not(.loading)').prop('disabled', saving);
-            }
-
-            function updateLots() {
-                const $prices = $root.find('.js-participation-price');
-                let cents = 0;
-                let vatCents = 0;
-                let vatComplete = true;
-                $prices.each(function () {
-                    const price = this.valueAsNumber;
-                    if (!Number.isFinite(price) || price <= 0) return;
-                    const row = this.closest('[data-qty]');
-                    const amount = Math.round(price * Number(row.dataset.qty) * 100);
-                    const vat = row.querySelector('.js-participation-vat').value.trim().toLowerCase();
-                    cents += amount;
-                    if (['none', 'without', 'without_vat', 'no_vat', 'без ндс', 'безндс'].includes(vat)) return;
-                    if (!/^\d+(?:[.,]\d+)?\s*%?$/.test(vat)) {
-                        vatComplete = false;
-                        return;
-                    }
-                    const rate = Number(vat.replace('%', '').replace(',', '.'));
-                    if (rate > 100) {
-                        vatComplete = false;
-                        return;
-                    }
-                    vatCents += Math.round(amount * rate / 100);
-                });
-                $root.find('.js-participation-lots-total').text(currency.format(cents / 100));
-                $root.find('.js-participation-lots-vat').text(vatComplete ? currency.format(vatCents / 100) : '—');
-                $root.find('.js-participation-lots-gross').text(vatComplete ? currency.format((cents + vatCents) / 100) : '—');
-            }
-
-            function updateDocuments() {
-                const $documents = $root.find('.js-participation-doc-row');
-                $root.find('.js-participation-docs-summary').text(
-                    $documents.filter('.is-ready').length + ' из ' + $documents.length + ' документов готовы к отправке'
-                );
-            }
-
-            async function request(path, data, errorMessage) {
-                let failed = false;
-                const reply = await $.fRequest({
-                    url: api + path,
-                    data: data,
-                    showMessages: false,
-                    onError: function (response) {
-                        failed = true;
-                        $.AlertManager.showError(response.message || errorMessage);
-                    }
-                });
-                return failed ? null : reply;
-            }
-
-            $root.off('.participation')
-                .on('input.participation', '.js-participation-price', updateLots)
-                .on('change.participation', '.js-participation-vat', updateLots)
-                .on('change.participation', '.js-participation-vat-all', function () {
-                    if (!this.value) return;
-                    $root.find('.js-participation-vat:enabled').val(this.value);
-                    this.value = '';
-                    updateLots();
+        bindEvents: function () {
+            const self = this;
+            $(this.root).off('.participation')
+                .on('click.participation', '[data-target-step]', function () {
+                    self.loadStep(this.dataset.targetStep);
                 })
-                .on('click.participation', '.js-participation-comment', function () {
-                    const button = this;
-                    const dialog = new $.DialogManager({
-                        title: 'Добавить комментарий к позиции',
-                        width: 424,
-                        content: $root.find('.js-participation-comment-template').html(),
-                        onOpen: function ($container) {
-                            const $form = $container.find('form');
-                            const $comment = $form.find('textarea');
-                            const $counter = $form.find('.char-counter');
-                            const $add = $form.find('button[type="submit"]');
-                            $form.find('.js-proposal-comment-position').text(button.dataset.itemName);
-                            $comment.val(button.dataset.commentDraft || '');
-                            $container.closest('.modal').find('.modal-close').attr('aria-label', 'Закрыть');
-
-                            function updateComment() {
-                                const value = $comment.val();
-                                $counter.text(value.length + '/' + $comment[0].maxLength);
-                                $add.prop('disabled', !value.trim());
-                            }
-
-                            $comment.on('input', updateComment);
-                            $form.on('submit', function (event) {
-                                event.preventDefault();
-                                const comment = $comment.val().trim();
-                                if (!comment || comment.length > $comment[0].maxLength) return;
-                                button.dataset.commentDraft = comment;
-                                button.querySelector('span').textContent = 'Черновик';
-                                button.title = 'Комментарий пока хранится только в этой форме';
-                                dialog.close();
-                            });
-                            updateComment();
-                            $comment.trigger('focus');
-                        }
+                .on('click.participation', '.js-participation-back', function () {
+                    self.loadStep($(self.root).find('[aria-current=step]').prev().data('step'));
+                })
+                .on('input.participation change.participation', '.js-participation-criterion-value, .js-participation-criterion-confirmed', function () {
+                    self.criteriaChanged = true;
+                    self.updateActions();
+                })
+                .on('change.participation', '.js-participation-criterion-file', function () {
+                    self.uploadCriterionFile(this);
+                })
+                .on('click.participation', '.js-participation-submit', function () {
+                    self.submitProposal(this);
+                })
+                .on('click.participation', '.js-position-comment', function () {
+                    self.openPositionComment($(this).closest('tr'));
+                })
+                .on('input.participation', '.js-position-price', () => this.updateProposalTotals())
+                .on('change.participation', '.js-position-vat', () => this.updateProposalTotals())
+                .on('click.participation', '.js-apply-vat', () => {
+                    const $positions = $(this.root).find('.proposal-positions');
+                    $positions.find('.js-position-vat').val($positions.find('.js-all-vat').val()).trigger('change.select2');
+                    this.updateProposalTotals();
+                })
+                .on('click.participation', '.js-participation-save-next', function () {
+                    if (this.disabled) return;
+                    if (self.step === 'criteria') return self.saveCriteria();
+                    if (self.step !== 'approval' || self.saving) return;
+                    if (self.approved) return self.loadStep('proposal');
+                    self.saving = true;
+                    self.approval.handleSubmit().finally(() => {
+                        self.saving = false;
+                        self.approval?.onChange();
                     });
-                })
-                .on('click.participation', '.js-participation-expand', async function () {
-                    const table = this.closest('.tender-participation-proposal__table-wrap');
-                    try {
-                        if (document.fullscreenElement === table) {
-                            await document.exitFullscreen();
-                        } else {
-                            await table.requestFullscreen();
-                        }
-                    } catch {
-                        $.AlertManager.showError('Не удалось переключить полноэкранный режим');
+                });
+        },
+
+        updateProposalStep() {
+            const $steps = $(this.root).find('.js-participation-steps [data-step]');
+            const locked = $steps.not('[data-step="proposal"]').not('.is-completed').length > 0;
+            $steps.filter('[data-step="proposal"]').toggleClass('is-locked', locked)
+                .find('button').prop('disabled', locked);
+        },
+
+        loadStep: function (step, switchingSection = false) {
+            if (this.saving || this.pendingUploads) return;
+            const root = this.root;
+            const $root = $(root);
+            const $panels = $root.find('[data-participation-panel]');
+            const $panel = $panels.filter(function () {
+                return this.dataset.participationPanel === step;
+            });
+            if (!$panel.length || (step === 'proposal' && $root.find('[data-step="proposal"]').hasClass('is-locked'))) return;
+
+            const section = step === 'proposal' ? this.proposalTabs.currentTab : null;
+            this.step = step;
+            const requestId = ++this.requestId;
+            const $status = $root.find('.js-participation-status');
+            const $content = $panel.find('.js-participation-content');
+
+            this.canEdit = false;
+            this.updateActions();
+            const $submit = $root.find('.js-participation-submit');
+            $submit.prop('disabled', true);
+            if (!switchingSection) $submit.prop('hidden', true);
+            const $list = $panel.find('.tab-content:not([hidden]) .js-proposal-list');
+            $status.text($status.data('loading')).prop('hidden', false);
+            if (switchingSection) $list.closest('.tab-content').children().prop('hidden', true);
+            else $content.prop('hidden', true);
+            $panels.prop('hidden', true);
+            $panel.prop('hidden', false);
+            $root.find('.js-participation-steps [data-step]').removeAttr('aria-current').removeClass('is-current').filter(function () {
+                return this.dataset.step === step;
+            }).attr('aria-current', 'step').addClass('is-current');
+            $root.find('.js-participation-back').prop('hidden', !$root.find('[aria-current=step]').prev().length);
+
+            return $.fRequest({
+                url: this.api + '/participation/',
+                method: 'POST',
+                global: false,
+                data: section ? {step, section} : {step},
+                showMessages: false,
+                onSuccess: reply => {
+                    if (root !== this.root || !root.isConnected || requestId !== this.requestId) return;
+                    $status.text(reply.available ? '' : $status.data('blocked')).prop('hidden', reply.available);
+                    $content.prop('hidden', !reply.available);
+                    $submit.prop('hidden', step !== 'proposal' || !reply.available);
+                    if (reply.available && step === 'proposal') {
+                        this.renderProposal(reply, section, $list);
+                        $submit.prop('disabled', false);
                     }
-                })
-                .on('change.participation', '.js-participation-criterion-file, .js-participation-doc-file', async function () {
-                    const file = this.files[0];
-                    if (!file || saving) return;
+                    if (reply.available && step === 'criteria') this.renderCriteria(reply);
+                    if (reply.available && step === 'approval') this.renderApproval(reply);
+                },
+                onError: reply => {
+                    if (root !== this.root || !root.isConnected || requestId !== this.requestId) return;
+                    $status.text(reply.message).prop('hidden', false);
+                }
+            }).catch(function () {});
+        },
 
-                    const $input = $(this);
-                    const $criterion = $input.closest('[data-criterion-id]');
-                    const $row = $criterion.length ? $criterion : $input.closest('.js-participation-doc-row');
-                    const data = new FormData();
-                    data.append('file', file);
-                    pendingUploads++;
-                    $input.addClass('loading').prop('disabled', true);
-                    updateActions();
-
-                    try {
-                        const reply = await request('/file/upload/', data, 'Не удалось загрузить файл');
-                        if (!reply) return;
-
-                        $row.attr('data-file-link-id', reply.file_link_id);
-                        if ($criterion.length) {
-                            $row.find('.js-participation-criterion-file-name').text(reply.filename);
-                            $row.find('.js-participation-criterion-file-link').hide();
-                        } else {
-                            $row.addClass('is-ready').find('.js-participation-doc-status').text(reply.filename);
-                            $row.find('.js-participation-doc-meta').text('Файл загружен · ' + Math.ceil(reply.size / 1024) + ' КБ');
-                            $row.find('.js-participation-doc-view').attr('href', '#');
-                            $row.data('pendingFile', file);
-                            $row.find('.proposal-document__pending .badge').attr('data-status', 'success')
-                                .find('.badge__text').text('Ожидает сохранения');
-                            $row.find('.proposal-document__upload input').attr('aria-label', 'Заменить файл для «' + $row.attr('data-doc-name') + '»');
-                            updateDocuments();
-                        }
-                    } finally {
-                        $input.removeClass('loading').val('');
-                        pendingUploads--;
-                        updateActions();
-                    }
-                })
-                .on('click.participation', '.js-participation-doc-view', function (event) {
-                    const file = $(this).closest('.js-participation-doc-row').data('pendingFile');
-                    if (!file) return;
-                    event.preventDefault();
-                    const url = URL.createObjectURL(file);
-                    const link = document.createElement('a');
-                    link.href = url;
-                    if (file.type === 'application/pdf') {
-                        link.target = '_blank';
-                        link.rel = 'noopener';
+        renderProposal(reply, section, $list) {
+            $list.closest('.tab-content').children().prop('hidden', false);
+            if (section === 'documents') {
+                const template = this.root.querySelector('.js-participation-document-template');
+                const pending = this.proposalDocuments?.cards;
+                const saved = new Map((reply.saved_documents || []).map(row => [row.tender_document_id, row]));
+                $list.empty().off('click', '[data-action]');
+                if (!reply.documents.length) $list.text($list.data('empty'));
+                reply.documents.forEach((document, index) => {
+                    const $card = $(template.content.firstElementChild.cloneNode(true));
+                    const answer = saved.get(document.id);
+                    const file = answer?.file_link_id ? {name: answer.file_name, size: answer.file_size} : null;
+                    $card.attr('data-id', document.id).attr('data-state', JSON.stringify({
+                        status: true, file, comment: answer?.comment
+                    })).data('required', !!document.is_required);
+                    if (file) $card.data('saved-document', answer);
+                    $card.find('.numb').text((index + 1) + '.');
+                    const $name = $card.find('.content-title .text-p2').text(document.name);
+                    if (document.is_required) $name.append('<span class="prequal-parameter__required" aria-label="Обязательный документ"> *</span>');
+                    if (document.description) {
+                        $card.find('.comment-title').text('Описание');
+                        $card.find('.comment-text').text(document.description);
                     } else {
-                        link.download = file.name;
+                        $card.find('.comment-block').remove();
                     }
-                    link.click();
-                    window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-                })
-                .on('click.participation', '.js-participation-doc-remove', function () {
-                    const $row = $(this).closest('.js-participation-doc-row');
-                    const $input = $row.find('.js-participation-doc-file');
-                    if (saving || $input.hasClass('loading')) return;
-                    $row.removeClass('is-ready').attr('data-file-link-id', '0').removeData('pendingFile');
-                    $row.find('.js-participation-doc-view').removeAttr('href');
-                    $row.find('.js-participation-doc-status').text('Файл не загружен');
-                    $row.find('.js-participation-doc-meta').text('PDF, DOC, DOCX до 10 МБ');
-                    $row.find('.proposal-document__pending .badge').attr('data-status', 'warning')
-                        .find('.badge__text').text('Ожидает документ');
-                    $input.attr('aria-label', 'Загрузить файл для «' + $row.attr('data-doc-name') + '»').trigger('focus');
-                    updateDocuments();
-                })
-                .on('click.participation', '.js-participation-proposal-sub, .js-participation-go-documents', function () {
-                    const sub = this.dataset.sub;
-                    const $tabs = $root.find('.js-participation-proposal-sub');
-                    const $selected = $tabs.filter('[data-sub="' + sub + '"]');
-                    $tabs.removeClass('is-active').attr('aria-pressed', 'false');
-                    $selected.addClass('is-active').attr('aria-pressed', 'true');
-                    $root.find('.tender-participation-proposal__panel').prop('hidden', true)
-                        .filter('[data-sub="' + sub + '"]').prop('hidden', false);
-                    $root.find('[data-proposal-action]').prop('hidden', true)
-                        .filter('[data-proposal-action="' + sub + '"]').prop('hidden', false);
-                    if (this.classList.contains('js-participation-go-documents')) $selected.trigger('focus');
-                })
-                .on('click.participation', '.js-participation-save-next, .js-participation-submit', async function () {
-                    if (saving || pendingUploads) return;
-                    saving = true;
-                    updateActions();
+                    if (document.file_link_id) {
+                        $card.find('a').attr('href', this.api + '/documents/download/?scope=template&document_id=' + document.id);
+                    } else {
+                        $card.find('a').css('visibility', 'hidden');
+                    }
+                    $list.append($card);
+                });
+                const documents = this.proposalDocuments = Object.create($.Cabinet.pages.request);
+                documents.getStatusFromFile = function (file, status) {
+                    if (status === 'empty' || status === 'uploaded') return {type: 'warning', text: 'Ожидает отправки'};
+                    return $.Cabinet.pages.request.getStatusFromFile(file, status);
+                };
+                const thisApi = this.api;
+                documents.init($list[0]);
+                $list.find('[data-doc]').each(function () {
+                    const $card = $(this);
+                    const answer = $card.data('saved-document');
+                    if (!answer) return;
+                    const id = $card.data('id');
+                    const file = documents.cards.get(id).file;
+                    file.linkId = answer.file_link_id;
+                    file.url = thisApi + '/applications/' + answer.application_id + '/documents/' + answer.id + '/file/';
+                });
+                pending?.forEach((state, id) => {
+                    if (documents.cards.has(id)) documents.setState(id, state);
+                });
+                return;
+            }
 
-                    try {
-                        if (this.classList.contains('js-participation-save-next')) {
-                            const criteria = $root.find('[data-criterion-id]').map(function () {
-                                const $row = $(this);
-                                return {
-                                    criterion_id: Number(this.dataset.criterionId),
-                                    value: $row.find('.js-participation-criterion-value').val() || '',
-                                    confirmed: Number($row.find('.js-participation-criterion-confirmed').is(':checked')),
-                                    file_link_id: Number(this.dataset.fileLinkId) || null
-                                };
-                            }).get();
-                            const saved = await request('/save/', { data: { step: 'nonPrice', criteria: criteria.length ? criteria : '' } }, 'Не удалось сохранить ответы');
-                            if (saved) window.location.href = window.location.pathname;
-                            return;
-                        }
+            const template = $list.closest('.proposal-positions__scroll').find('template')[0];
+            const $positions = $list.closest('.proposal-positions');
+            this.requiresDocuments = reply.requires_documents;
+            this.savedProposalDocuments = reply.saved_documents || [];
+            const savedItems = new Map((reply.saved_items || []).map(row => [row.tender_item_id, row]));
+            $positions.find('.js-proposal-analogues').prop('hidden', !reply.allow_analogues);
+            const previous = new Map();
+            $list.find('tr[data-item-id]').each(function () {
+                previous.set(this.dataset.itemId, this);
+            });
+            $list.find('.select2-hidden-accessible').select2('destroy');
+            $list.children().detach();
+            if (!reply.items.length) {
+                $('<tr><td colspan="7"></td></tr>').appendTo($list).find('td').text($list.data('empty'));
+            }
+            reply.items.forEach((item, index) => {
+                const existing = previous.get(String(item.id));
+                const $row = $(existing || template.content.firstElementChild.cloneNode(true));
+                const saved = savedItems.get(item.id);
+                if (!existing && saved) {
+                    $row.find('.js-position-price').val(saved.price_per_unit);
+                    const $vat = $row.find('.js-position-vat');
+                    if (saved.vat_rate && !$vat.find('option').toArray().some(option => option.value === saved.vat_rate)) {
+                        $vat.append(new Option(saved.vat_rate, saved.vat_rate));
+                    }
+                    if (saved.vat_rate) $vat.val(saved.vat_rate);
+                    if (saved.comment) {
+                        const $preview = $row.find('.js-position-comment-text');
+                        $preview.text(saved.comment).attr('title', saved.comment).prop('hidden', false);
+                        $preview.siblings('.js-position-comment').prop('hidden', true);
+                    }
+                }
+                $row.attr('data-item-id', item.id).data('quantity', Number(item.qty));
+                $row.find('.js-position-number').text(index + 1);
+                $row.find('.js-proposal-name').text(item.name || '—');
+                $row.find('.js-position-quantity').text(item.qty == null ? '—' : Number(item.qty).toLocaleString('ru-RU'));
+                $row.find('.js-position-unit').text(item.unit || '—');
+                $list.append($row);
+            });
+            $positions.find('select:not(.select2-hidden-accessible)').select2({
+                minimumResultsForSearch: Infinity,
+                width: '100%'
+            });
+            this.updateProposalTotals();
+        },
 
-                        const items = $root.find('.js-participation-price').map(function () {
-                            return {
-                                tender_item_id: Number(this.dataset.tenderItemId),
-                                price_per_unit: this.value,
-                                vat_rate: this.closest('.js-participation-lot-row').querySelector('.js-participation-vat').value
-                            };
-                        }).get();
-                        const documents = $root.find('.js-participation-doc-row').map(function () {
-                            const file = Number(this.dataset.fileLinkId);
-                            const id = Number(this.dataset.appDocId);
-                            if (!file && !this.dataset.comment) return null;
-                            return {
-                                id: id,
-                                tender_document_id: Number(this.dataset.tenderDocumentId),
-                                name: this.dataset.docName,
-                                comment: this.dataset.comment || '',
-                                file_link_id: file || null
-                            };
-                        }).get();
-                        const saved = await request('/save/', { data: {
-                            step: 'proposal',
-                            items: items.length ? items : '',
-                            documents: documents.length ? documents : ''
-                        } }, 'Не удалось сохранить предложение');
-                        if (!saved) return;
+        async submitProposal(button) {
+            if (this.saving || button.disabled || this.step !== 'proposal') return;
+            const root = this.root;
+            const $proposal = $(root).find('.js-participation-proposal');
+            const items = $proposal.find('tr[data-item-id]').map(function () {
+                const $row = $(this);
+                return {
+                    tender_item_id: this.dataset.itemId,
+                    price_per_unit: $row.find('.js-position-price').val().replace(/\s/g, '').replace(',', '.'),
+                    vat_rate: $row.find('.js-position-vat').val(),
+                    comment: $row.find('.js-position-comment-text').text()
+                };
+            }).get();
+            if (!items.length || items.some(item => !/^\d{1,16}(?:\.\d{1,2})?$/.test(item.price_per_unit) || Number(item.price_per_unit) <= 0)) {
+                this.proposalTabs.showTab('positions');
+                return $.AlertManager.showError('Укажите положительную цену по каждой позиции с точностью до копеек');
+            }
 
-                        const savedDocuments = new Map((saved.application?.documents || []).map(function (document) {
-                            return [document.tender_document_id, document.id];
-                        }));
-                        $root.find('.js-participation-doc-row').each(function () {
-                            this.dataset.appDocId = savedDocuments.get(Number(this.dataset.tenderDocumentId)) || 0;
+            const documents = this.proposalDocuments;
+            if (!documents && this.requiresDocuments) {
+                this.proposalTabs.showTab('documents');
+                return $.AlertManager.showError('Загрузите обязательные документы');
+            }
+            for (const [id, state] of documents?.cards || []) {
+                if (state.editing || state.status.startsWith('error') || (documents.getCard(id).data('required') && !state.file.data && !state.file.linkId)) {
+                    this.proposalTabs.showTab('documents');
+                    return $.AlertManager.showError(state.editing ? 'Завершите редактирование комментария' : 'Проверьте прикреплённые документы');
+                }
+            }
+
+            this.saving = true;
+            $proposal.prop('inert', true);
+            $(button).addClass('loading').prop('disabled', true);
+            const api = this.api;
+            try {
+                const attachments = documents ? [] : this.savedProposalDocuments.map(row => ({
+                    tender_document_id: row.tender_document_id,
+                    file_link_id: row.file_link_id,
+                    comment: row.comment
+                }));
+                for (const [id, state] of documents?.cards || []) {
+                    const file = state.file;
+                    if (!file.data && !file.linkId) continue;
+                    if (!file.linkId) {
+                        const data = new FormData();
+                        data.append('file', file.data);
+                        const reply = await $.fRequest({
+                            url: api + '/file/upload/',
+                            method: 'POST',
+                            global: false,
+                            data,
+                            onSuccess: () => false
                         });
-
-                        if (this.dataset.submit === '1') {
-                            const submitted = await request('/submit/', {}, 'Не удалось подать заявку');
-                            if (!submitted) return;
-                        }
-                        window.location.href = applicationUrl;
-                    } finally {
-                        saving = false;
-                        updateActions();
+                        if (root !== this.root || !root.isConnected || !reply.file_link_id) return;
+                        file.linkId = reply.file_link_id;
+                    }
+                    attachments.push({tender_document_id: id, file_link_id: file.linkId, comment: state.comment});
+                }
+                await $.fRequest({
+                    url: api + '/submit/',
+                    method: 'POST',
+                    global: false,
+                    data: {items, documents: attachments},
+                    onSuccess: reply => {
+                        if (root === this.root && root.isConnected) window.location.replace(reply.application_url);
+                        return false;
                     }
                 });
+            } catch (error) {
+                $.AlertManager.showError('Не удалось подать предложение');
+            } finally {
+                if (root === this.root) {
+                    this.saving = false;
+                    $proposal.prop('inert', false);
+                    $(button).removeClass('loading').prop('disabled', false);
+                }
+            }
+        },
 
-            updateLots();
-            updateDocuments();
-            $root.find('.js-participation-criterion-date').each(function () {
-                if (this._flatpickr) return;
+        openPositionComment($row) {
+            const $preview = $row.find('.js-position-comment-text');
+            const comment = $preview.text();
+            const dialog = new $.DialogManager({
+                title: 'Добавить комментарий к позиции',
+                width: 424,
+                content: $(this.root).find('.js-position-comment-form').html(),
+                onOpen($container) {
+                    $container.find('.js-position-name').text($row.find('.js-proposal-name').text());
+                    const $submit = $container.find('[type="submit"]');
+                    if (comment) $submit.text('Сохранить');
+                    const $input = $container.find('textarea').val(comment).on('input', function () {
+                        $(this).siblings('.char-counter').text(this.value.length + '/' + this.maxLength);
+                        $submit.prop('disabled', !this.value.trim());
+                    }).trigger('input').trigger('focus');
+                    $container.find('form').on('submit', event => {
+                        event.preventDefault();
+                        const text = $input.val().trim();
+                        if (!text) return;
+                        $preview.text(text).attr('title', text).prop('hidden', false);
+                        $preview.siblings('.js-position-comment').prop('hidden', true);
+                        dialog.close();
+                    });
+                }
+            });
+        },
+
+        updateProposalTotals() {
+            const $positions = $(this.root).find('.proposal-positions');
+            let net = 0;
+            let vat = 0;
+            $positions.find('tr[data-item-id]').each(function () {
+                const $row = $(this);
+                const price = Number($row.find('.js-position-price').val().replace(/\s/g, '').replace(',', '.'));
+                if (!Number.isFinite(price) || price <= 0) return;
+                const amount = price * ($row.data('quantity') || 0);
+                const rate = parseFloat($row.find('.js-position-vat').val()) || 0;
+                net += amount;
+                vat += amount * rate / 100;
+            });
+            const totals = [net, vat, net + vat];
+            $positions.find('.proposal-positions__total dd').each(function (index) {
+                this.textContent = totals[index].toLocaleString('ru-RU', {maximumFractionDigits: 2}) + '₽';
+            });
+        },
+
+        renderApproval(reply) {
+            const $documents = $(this.root).find('.js-participation-approval');
+            const template = this.root.querySelector('.js-participation-document-template');
+            const pending = this.approval?.id === reply.request_id ? this.approval.cards : null;
+            this.approved = reply.approved;
+            $(this.root).find('.js-participation-steps [data-step="approval"]').toggleClass('is-completed', Boolean(reply.approved));
+            this.updateProposalStep();
+            $documents.empty().off('click', '[data-action]').data('id', reply.request_id);
+            if (!reply.request_items.length) $documents.text('Покупатель пока не добавил документы для одобрения.');
+            reply.request_items.forEach((item, index) => {
+                const $card = $(document.importNode(template.content.firstElementChild, true));
+                $card.attr('data-id', item.id).attr('data-state', JSON.stringify({
+                    status: reply.can_submit && item.can_upload,
+                    rejected: item.status.code === 'rejected',
+                    comment: item.provider_comment,
+                    file: item.file
+                }));
+                $card.find('.numb').text((index + 1) + '.');
+                $card.find('.content-title .text-p2').text(item.reviewer_name);
+                $card.find('.status').removeClass('warning').addClass(item.status.type)
+                    .find('.badge__text').text(item.status.name);
+                const $comment = $card.find('.comment-block');
+                if (item.rejection_reason) {
+                    const $reason = $comment.clone().addClass('revoke');
+                    $reason.find('.comment-title').text('Причина отклонения');
+                    $reason.find('.comment-text').text(item.rejection_reason);
+                    $card.find('.provider-content').before($reason);
+                }
+                if (item.reviewer_comment) $comment.find('.comment-text').text(item.reviewer_comment);
+                else $comment.remove();
+                const link = $card.find('a')[0];
+                if (item.has_template) link.href = '/api/supplier/docflow/request/template/download/?id=' + item.id;
+                else link.style.visibility = 'hidden';
+                $documents.append($card);
+            });
+
+            const request = this.approval = Object.create($.Cabinet.pages.request);
+            request.init($documents[0]);
+            request.$submitRequest = null;
+            pending?.forEach((state, id) => {
+                const card = request.cards.get(id);
+                if (card && card.status !== 'server_locked' && state.status === 'uploaded') request.setState(id, state);
+            });
+            request.onChange = () => {
+                if (this.step !== 'approval' || this.approval !== request) return;
+                const ready = request.cards.size && [...request.cards.values()].every(card =>
+                    !card.editing && ['uploaded', 'server_edit', 'success'].includes(card.status)
+                );
+                this.$continue.prop({hidden: false, disabled: this.saving || (reply.approved
+                    ? $(this.root).find('[data-step="proposal"]').hasClass('is-locked')
+                    : !(reply.can_submit && ready))});
+            };
+            request.onChange();
+        },
+
+        renderCriteria: function (reply) {
+            this.canEdit = reply.can_edit;
+            if (this.canEdit && this.criteriaChanged) {
+                this.updateActions();
+                return;
+            }
+
+            this.criteriaChanged = false;
+            this.$criteria.find('.js-participation-criterion-date').each(function () {
+                this._flatpickr?.destroy();
+            });
+            this.$criteria.empty();
+
+            const template = $(this.root).find('.js-participation-criterion-template')[0];
+            const answers = new Map(reply.answers.map(answer => [answer.criterion_id, answer]));
+            reply.criteria.forEach((criterion, index) => {
+                const answer = answers.get(criterion.id) || {};
+                const $row = $(template.content.firstElementChild.cloneNode(true));
+                const labelId = 'participation-criterion-label-' + criterion.id;
+
+                $row.attr({
+                    'data-criterion-id': criterion.id,
+                    'data-mandatory': criterion.is_mandatory ? '1' : '0',
+                    'data-file-link-id': answer.file_link_id || 0
+                });
+                $row.find('.tender-form-section__title').attr('id', labelId);
+                $row.find('.js-criterion-name').text(criterion.name || 'Критерий');
+                $row.find('.js-criterion-required').prop('hidden', !criterion.is_mandatory);
+                const $description = $row.find('.js-criterion-description').prop('hidden', !criterion.description);
+                if (criterion.description) {
+                    criterion.description.split(/\r?\n/).forEach(function (line, lineIndex) {
+                        if (lineIndex) $description.append('<br>');
+                        $description.append(document.createTextNode(line));
+                    });
+                }
+
+                const $controls = $row.find('[data-criterion-control]');
+                const controlType = ['confirmation', 'file', 'date'].includes(criterion.type) ? criterion.type : 'text';
+                $controls.filter(function () {
+                    return this.dataset.criterionControl !== controlType;
+                }).remove();
+                $row.find('input, textarea').attr('aria-labelledby', labelId).prop('disabled', !this.canEdit);
+                $row.find('.js-participation-criterion-value').val(answer.value || '');
+                $row.find('.js-participation-criterion-confirmed').prop('checked', Boolean(answer.confirmed));
+                if (criterion.confirmation_text) $row.find('.js-criterion-confirmation').text(criterion.confirmation_text);
+
+                const $link = $row.find('.js-participation-criterion-file-link');
+                if (answer.file_link_id && reply.application_id) {
+                    if (answer.file_name) $link.text(answer.file_name);
+                    $link.attr('href', this.api + '/applications/' + encodeURIComponent(reply.application_id) + '/criteria/' + encodeURIComponent(criterion.id) + '/file/');
+                } else {
+                    $link.prop('hidden', true);
+                }
+                if (index > 0) this.$criteria.append('<div class="divider"></div>');
+                this.$criteria.append($row);
+            });
+
+            this.$criteria.find('.js-participation-criterion-date').each(function () {
                 const label = this.getAttribute('aria-labelledby');
                 $.Cabinet.utils.initDatePicker($(this), {
                     dateFormat: 'Y-m-d',
@@ -1242,9 +1481,100 @@
                     altFormat: 'd.m.Y',
                     allowInput: false,
                     onReady: function (dates, dateString, picker) {
-                        if (label && picker.altInput) picker.altInput.setAttribute('aria-labelledby', label);
+                        if (picker.altInput) picker.altInput.setAttribute('aria-labelledby', label);
                     }
                 });
+            });
+            this.updateActions();
+        },
+
+        updateActions: function () {
+            const incomplete = this.$criteria.find('[data-mandatory="1"]').toArray().some(row => {
+                const $row = $(row);
+                switch ($row.find('[data-criterion-control]').data('criterion-control')) {
+                    case 'confirmation':
+                        return !$row.find('.js-participation-criterion-confirmed').is(':checked');
+                    case 'file':
+                        return !(Number(row.dataset.fileLinkId) > 0);
+                    default:
+                        return !$row.find('.js-participation-criterion-value').val()?.trim();
+                }
+            });
+            this.$continue.prop({
+                hidden: !this.canEdit,
+                disabled: !this.canEdit || this.saving || this.pendingUploads > 0 || incomplete
+            });
+            this.$criteria.find('.js-participation-criterion-file:not(.loading)').prop('disabled', !this.canEdit || this.saving);
+        },
+
+        uploadCriterionFile: function (input) {
+            const file = input.files[0];
+            if (!file || !this.canEdit || this.saving) return;
+            const root = this.root;
+            const $input = $(input);
+            const $row = $input.closest('[data-criterion-id]');
+            const data = new FormData();
+            data.append('file', file);
+            this.pendingUploads++;
+            $input.addClass('loading').prop('disabled', true);
+            this.updateActions();
+
+            return $.fRequest({
+                url: this.api + '/file/upload/',
+                method: 'POST',
+                data: data,
+                onSuccess: reply => {
+                    if (root !== this.root || !root.isConnected) return;
+                    this.criteriaChanged = true;
+                    $row.attr('data-file-link-id', reply.file_link_id);
+                    $row.find('.js-participation-criterion-file-name').text(reply.filename);
+                    $row.find('.js-participation-criterion-file-link').prop('hidden', true);
+                }
+            }).catch(function () {}).finally(() => {
+                if (root !== this.root || !root.isConnected) return;
+                $input.removeClass('loading').val('');
+                this.pendingUploads--;
+                this.updateActions();
+            });
+        },
+
+        saveCriteria: function () {
+            if (!this.canEdit || this.saving || this.pendingUploads) return;
+            const root = this.root;
+            const criteria = this.$criteria.find('[data-criterion-id]').map(function () {
+                const $row = $(this);
+                return {
+                    criterion_id: Number(this.dataset.criterionId),
+                    value: $row.find('.js-participation-criterion-value').val() || '',
+                    confirmed: Number($row.find('.js-participation-criterion-confirmed').is(':checked')),
+                    file_link_id: Number(this.dataset.fileLinkId) || null
+                };
+            }).get();
+            let nextStep;
+            this.saving = true;
+            this.updateActions();
+
+            return $.fRequest({
+                url: this.api + '/applications/criteria/save/',
+                method: 'POST',
+                global: false,
+                data: {criteria: criteria},
+                onSuccess: reply => {
+                    if (root !== this.root || !root.isConnected) return;
+                    this.criteriaChanged = false;
+                    $(root).find('.js-participation-steps [data-step]').each(function () {
+                        const state = reply.steps[this.dataset.step];
+                        if (!state) return;
+                        $(this).toggleClass('is-completed', Boolean(state.completed));
+                    });
+                    this.updateProposalStep();
+                    nextStep = reply.step;
+                }
+            }).catch(function () {}).finally(() => {
+                if (root !== this.root || !root.isConnected) return;
+                this.saving = false;
+                this.updateActions();
+                if (nextStep) this.loadStep(nextStep);
             });
         }
     });

@@ -15,7 +15,7 @@ class pb2bTenderApplicationResource extends pb2bBaseJsonResource
     private array $criteria = array();
 
     protected array $casts = array(
-        'int' => array('id', 'tender_id', 'supplier_company_id', 'nonprice_done'),
+        'int' => array('id', 'tender_id', 'supplier_company_id'),
         'string' => array('submitted_at', 'withdrawn_at', 'create_datetime', 'update_datetime'),
     );
 
@@ -81,7 +81,7 @@ class pb2bTenderApplicationResource extends pb2bBaseJsonResource
 
         return array(
             'application' => $this
-                ->withPrices($prices_visible && $application->getStatusCode() === pb2bTenderApplication::STATUS_SUBMITTED)
+                ->withPrices($prices_visible && $application->isSubmitted())
                 ->withWinnerFlags()
                 ->additional(array('supplier' => array(
                     'name' => (string) ($supplier->data['name'] ?? ''),
@@ -108,6 +108,7 @@ class pb2bTenderApplicationResource extends pb2bBaseJsonResource
     {
         $row = pb2bTenderApplicationItemResource::waproRow($this->resource);
         $status_code = trim((string) ($row['status'] ?? ''));
+        $application_status = pb2bTenderApplicationStatus::tryFrom($status_code);
         $approval_code = trim((string) ($row['approval_status'] ?? ''));
         $qualification_code = trim((string) ($row['qualification_status'] ?? ''));
         $admission_code = trim((string) ($row['admission_status'] ?? ''));
@@ -116,8 +117,13 @@ class pb2bTenderApplicationResource extends pb2bBaseJsonResource
             'id' => (int) ($row['id'] ?? 0),
             'tender_id' => (int) ($row['tender_id'] ?? 0),
             'supplier_company_id' => (int) ($row['supplier_company_id'] ?? 0),
-            'status' => self::codePayload('tender_application_statuses', $status_code),
-            'nonprice_done' => !empty($row['nonprice_done']) ? 1 : 0,
+            'status' => array(
+                'id' => $application_status?->id() ?? 0,
+                'code' => $status_code,
+                'name' => $application_status?->name() ?? '',
+                'tone' => $application_status?->type() ?? 'info',
+            ),
+            'criteria_completed' => !empty($row['criteria_status']) ? 1 : 0,
             'approval_status' => self::codePayload('tender_application_approval_statuses', $approval_code),
             'qualification_status' => self::codePayload('tender_application_qualification_statuses', $qualification_code),
             'admission_status' => self::codePayload('tender_application_admission_statuses', $admission_code),
@@ -147,11 +153,15 @@ class pb2bTenderApplicationResource extends pb2bBaseJsonResource
     {
         $out = array();
         foreach ($this->items as $item) {
-            $resource = new pb2bTenderApplicationItemResource($item);
-            $out[] = $resource
-                ->withPrices($this->include_prices)
-                ->withWinnerFlags($this->include_winner)
-                ->resolve();
+            $row = pb2bTenderApplicationItemResource::waproRow($item);
+            $data = (new pb2bTenderApplicationItemResource($row))->resolve();
+            if (!$this->include_prices) {
+                unset($data['price_per_unit'], $data['comment'], $data['amount']);
+            }
+            if ($this->include_winner) {
+                $data['is_winner'] = !empty($row['is_winner']) ? 1 : 0;
+            }
+            $out[] = $data;
         }
 
         return $out;

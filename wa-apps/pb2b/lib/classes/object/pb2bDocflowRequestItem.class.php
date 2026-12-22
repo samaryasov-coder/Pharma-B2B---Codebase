@@ -60,6 +60,30 @@ class pb2bDocflowRequestItem extends pb2bWaproObject
         return $file_link->id ? $file_link : null;
     }
 
+    public function getRejectionReason(): ?string
+    {
+        if ($this->getStatus() !== pb2bDocflowRequestItemStatus::REJECTED) return null;
+        return (new pb2bDocflowRequestItemHistoryModel())->getRejectionReason((int) $this->id);
+    }
+
+    public function applyRejection(int $history_id, string $reason): void
+    {
+        $old_status = $this->getStatus();
+        $status = pb2bDocflowRequestItemStatus::REJECTED;
+        $result = $this->save(array('status' => $status->value, 'status_datetime' => date('Y-m-d H:i:s')));
+        if (!empty($result['error'])) throw new waException($result['message'], pb2bHttpStatus::BAD_REQUEST);
+
+        $id = (new pb2bDocflowRequestItemHistoryModel())->insert(array(
+            'request_history_id' => $history_id,
+            'request_item_id' => $this->id,
+            'status_from' => $old_status->value,
+            'status_to' => $status->value,
+            'comment' => $reason,
+            'create_datetime' => date('Y-m-d H:i:s'),
+        ));
+        if (!$id) throw new waException('Не удалось сохранить причину отклонения', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+    }
+
     /**
      * Проверяет, может ли поставщик отправить элемент запроса
      */
@@ -73,10 +97,11 @@ class pb2bDocflowRequestItem extends pb2bWaproObject
      */
     public function applyAccepted(): void
     {
-        $this->save([
+        $saved = $this->save([
             'status' => pb2bDocflowRequestItemStatus::ACCEPTED->value,
             'status_datetime' => date('Y-m-d H:i:s'),
         ]);
+        if (!empty($saved['error'])) throw new waException($saved['message'], pb2bHttpStatus::BAD_REQUEST);
     }
 
     /**
@@ -95,10 +120,11 @@ class pb2bDocflowRequestItem extends pb2bWaproObject
      */
     public function applyRevoke(): void
     {
-        $this->save([
+        $saved = $this->save([
             'status' => pb2bDocflowRequestItemStatus::UPLOADED->value,
             'status_datetime' => date('Y-m-d H:i:s'),
         ]);
+        if (!empty($saved['error'])) throw new waException($saved['message'], pb2bHttpStatus::BAD_REQUEST);
     }
 
     /**

@@ -1,47 +1,33 @@
-{if $positions.items}
-    <div class="supplier-application-positions__table-wrap">
-        <table class="supplier-application-positions__table">
-            <caption>Сохранённые позиции заявки</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Номер</th>
-                    <th scope="col">Наименование</th>
-                    <th scope="col">Аналог</th>
-                    <th scope="col">Кол-во</th>
-                    <th scope="col">Ед.</th>
-                    <th scope="col">НДС</th>
-                    <th scope="col">Цена за единицу, без НДС</th>
-                    <th scope="col">Комментарий</th>
-                </tr>
-            </thead>
-            <tbody>
-                {foreach $positions.items as $item}
-                    <tr>
-                        <td>{$item@iteration}</td>
-                        <td>{$item.name|default:'—'|escape}</td>
-                        <td>—</td>
-                        <td>{if $item.qty !== null}{$item.qty|number_format:3:',':' '|regex_replace:'/,?0+$/':''|escape}{else}—{/if}</td>
-                        <td>{$item.unit|default:'—'|escape}</td>
-                        <td>{$item.vat_rate|default:'—'|escape}</td>
-                        <td>{if $item.price_per_unit !== null}{$item.price_per_unit|number_format:2:',':' '|escape} ₽{else}—{/if}</td>
-                        <td>—</td>
-                    </tr>
-                {/foreach}
-            </tbody>
-        </table>
+{if $positions}
+    <div class="tender-positions">
+        {foreach $positions as $item}
+            <article class="tender-positions__card js-application-position" data-quantity="{$item.qty|default:''|escape}" data-price="{$item.price_per_unit|default:''|escape}" data-vat="{$item.vat_rate|default:''|escape}">
+                <div class="tender-positions__top">
+                    <div class="tender-positions__heading">
+                        <span class="tender-positions__number">Позиция {$item@iteration}</span>
+                        <h3 class="tender-positions__name">{$item.name|default:'—'|escape}</h3>
+                    </div>
+                    <dl class="tender-positions__fields">
+                        <div><dt>Количество</dt><dd>{if isset($item.qty)}{$item.qty|number_format:3:',':' '|regex_replace:'/,?0+$/':''|escape}{else}—{/if} {$item.unit|default:''|escape}</dd></div>
+                        <div><dt>НДС</dt><dd>{$item.vat_rate|default:'—'|escape}{if is_numeric(str_replace(',', '.', $item.vat_rate|default:''))}%{/if}</dd></div>
+                        <div><dt>Цена за единицу, без НДС</dt><dd>{if isset($item.price_per_unit)}{$item.price_per_unit|number_format:2:',':' '|escape} ₽{else}—{/if}</dd></div>
+                    </dl>
+                </div>
+                <dl class="tender-positions__details">
+                    <div><dt>Комментарий</dt><dd>{$item.comment|default:'—'|escape|nl2br}</dd></div>
+                </dl>
+            </article>
+        {/foreach}
     </div>
     <section class="supplier-application-positions__totals" aria-label="Итоговая стоимость">
         <h2>Итоговая стоимость</h2>
         <dl>
-            <div><dt>Сумма без НДС:</dt><dd>{if $positions.totals.net !== null}{$positions.totals.net|number_format:2:',':' '|escape} ₽{else}—{/if}</dd></div>
-            <div><dt>Сумма НДС:</dt><dd>{if $positions.totals.vat !== null}{$positions.totals.vat|number_format:2:',':' '|escape} ₽{else}—{/if}</dd></div>
-            <div class="supplier-application-positions__gross"><dt>Итого с НДС:</dt><dd>{if $positions.totals.gross !== null}{$positions.totals.gross|number_format:2:',':' '|escape} ₽{else}—{/if}</dd></div>
+            <div><dt>Сумма без НДС:</dt><dd class="js-application-total-net">—</dd></div>
+            <div><dt>Сумма НДС:</dt><dd class="js-application-total-vat">—</dd></div>
+            <div class="supplier-application-positions__gross"><dt>Итого с НДС:</dt><dd class="js-application-total-gross">—</dd></div>
         </dl>
-        {if !$positions.totals.prices_complete}
-            <p class="supplier-application__hint">В заявке заполнены не все цены. Итоговая стоимость пока не рассчитана.</p>
-        {elseif !$positions.totals.vat_complete}
-            <p class="supplier-application__hint">НДС указан не для всех позиций. Итог с НДС пока не рассчитан.</p>
-        {/if}
+        <p class="supplier-application__hint js-application-prices-incomplete" hidden>В заявке заполнены не все цены. Итоговая стоимость пока не рассчитана.</p>
+        <p class="supplier-application__hint js-application-vat-incomplete" hidden>НДС указан не для всех позиций. Итог с НДС пока не рассчитан.</p>
     </section>
 {else}
     <p class="supplier-application-positions__empty">В заявке пока нет сохранённых позиций.</p>

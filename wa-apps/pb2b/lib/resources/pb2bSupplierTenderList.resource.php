@@ -12,8 +12,9 @@ class pb2bSupplierTenderListResource extends pb2bBaseJsonResource
         $row = $this->resource;
         $types = pb2bWaproHelper::getConfigOption('tender_types', 'id');
         $type = $types[$row['type']] ?? array();
+        $is_prequal = ($type['code'] ?? '') === pb2bTenderType::PREQUALIFICATION->value;
         $statuses = pb2bWaproHelper::getConfigOption(
-            ($type['code'] ?? '') === pb2bTenderType::PREQUALIFICATION->value ? 'prequal_statuses' : 'tender_statuses',
+            $is_prequal ? 'prequal_statuses' : 'tender_statuses',
             'id'
         );
         $status = $statuses[$row['status']] ?? array();
@@ -22,8 +23,18 @@ class pb2bSupplierTenderListResource extends pb2bBaseJsonResource
         $company_type = pb2bCompanyType::tryFrom((string) ($row['organizer_company_type'] ?? ''));
         $organization_type = pb2bOrganizationType::tryFrom((string) ($row['organizer_organization_type'] ?? ''));
 
+        $id = (int) $row['id'];
+        if ($is_prequal) {
+            $url = wa()->getRouteUrl('pb2b/frontend/cabinetPrequal', array('role' => 'supplier', 'id' => $id));
+        } elseif ($has_application && in_array($row['application_status'], pb2bTenderApplicationStatus::submittedStatuses(), true)) {
+            $url = pb2bHelper::supplierTenderApplicationUrl($id);
+        } else {
+            $url = pb2bHelper::supplierTenderUrl($id);
+        }
+
         return array(
             'id' => $row['id'],
+            'url' => $url,
             'title' => $row['title'],
             'number' => $row['number'],
             'type' => array(
@@ -45,7 +56,7 @@ class pb2bSupplierTenderListResource extends pb2bBaseJsonResource
                 : $company_type?->shortName(),
             'categories' => $row['categories'] ?? array(),
             'city' => $row['city'] ?? null,
-            'budget' => $hide_price || ($row['budget'] ?? '') === '' ? null : $row['budget'],
+            'total_price_with_vat' => $hide_price || ($row['total_price_with_vat'] ?? '') === '' ? null : $row['total_price_with_vat'],
             'hide_initial_price' => $hide_price,
             'approval_required' => !empty($row['approval_required']),
             'requires_prequalification' => !empty($row['past_prequal_tender_id']),

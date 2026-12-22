@@ -128,10 +128,18 @@
     </div>
 
     <div class="field">
-        <div class="name">Бюджет</div>
-        <div class="value">
-            <input type="text" name="data[budget]" value="{$object.budget|default:''|escape}" class="w100">
-        </div>
+        <div class="name">Итого с НДС</div>
+        <div class="value">{$object.total_price_with_vat|default:'—'|escape}</div>
+    </div>
+
+    <div class="field">
+        <div class="name">Сумма без НДС</div>
+        <div class="value">{$object.total_price_without_vat|default:'—'|escape}</div>
+    </div>
+
+    <div class="field">
+        <div class="name">Сумма НДС</div>
+        <div class="value">{$object.vat_amount|default:'—'|escape}</div>
     </div>
 
     <div class="field">

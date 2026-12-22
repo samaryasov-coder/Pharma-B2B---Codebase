@@ -20,6 +20,7 @@ class pb2bTenderApplicationDocumentResource extends pb2bBaseJsonResource
             'name' => (string) ($row['name'] ?? ''),
             'comment' => $row['comment'] ?? null,
             'file_name' => (string) ($row['file_name'] ?? ''),
+            'file_size' => (int) ($row['file_size'] ?? 0),
             'file_link_id' => $file_link_id > 0 ? $file_link_id : null,
             'sort' => (int) ($row['sort'] ?? 0),
         );

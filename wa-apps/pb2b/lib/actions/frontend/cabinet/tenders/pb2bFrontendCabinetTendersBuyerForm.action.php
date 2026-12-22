@@ -5,6 +5,6 @@ class pb2bFrontendCabinetTendersBuyerFormAction extends pb2bFrontendCabinetBuyer
 
     public function methodAction()
     {
-        $this->view->assign('methods', pb2bTender::getCreateModalMethods());
+        $this->view->assign('methods', pb2bTenderService::getCreateModalMethods());
     }
 }

@@ -1,0 +1,7 @@
+<div class="supplier-application__file">
+    {if $application_file_name|default:''}<span>{$application_file_name|escape}</span>{/if}
+    <a class="button outline small" href="{$application_file_url|escape}" hx-boost="false">
+        <img src="{$wa_theme_url}img/icons/documents/download.svg" alt="">
+        Скачать файл
+    </a>
+</div>

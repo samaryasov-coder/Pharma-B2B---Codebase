@@ -55,7 +55,7 @@ trait pb2bTenderFormViewTrait
             'form_step_keys_json' => json_encode($step_keys, JSON_UNESCAPED_UNICODE),
             'form_title' => $title,
             'form_detail_json' => $detail !== null
-                ? json_encode($detail, JSON_UNESCAPED_UNICODE)
+                ? json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG)
                 : '',
             'form_status_code' => $status_code,
         ));

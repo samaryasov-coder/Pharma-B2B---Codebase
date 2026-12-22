@@ -24,20 +24,26 @@ class pb2bDocflowRequest extends pb2bWaproObject
         return $company->id ? $company : null;
     }
 
-    private function changeStatusAndCreateHistory(pb2bDocflowRequestStatus $new_status): void
+    private function changeStatusAndCreateHistory(pb2bDocflowRequestStatus $new_status): int
     {
         $old_status = $this->getStatus();
-        $this->save([
+        $saved = $this->save([
             'status' => $new_status->value,
             'status_datetime' => date('Y-m-d H:i:s'),
         ]);
 
+        if (!empty($saved['error'])) throw new waException($saved['message'], pb2bHttpStatus::BAD_REQUEST);
+
         $history = new pb2bDocflowRequestHistory();
-        $history->save([
+        $saved = $history->save([
             'request_id' => $this->id,
             'status_from' => $old_status->value,
             'status_to' => $new_status->value
         ]);
+        if (!empty($saved['error']) || !$history->id)
+            throw new waException('Не удалось сохранить историю запроса', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
+
+        return (int) $history->id;
     }
 
 
@@ -61,6 +67,28 @@ class pb2bDocflowRequest extends pb2bWaproObject
         return pb2bDocflowRequestItem::getByRequest($this->id);
     }
 
+
+    public function getApprovalItems(pb2bCompany $provider): array
+    {
+        $items = $this->getItems();
+        if (!$items || !$this->canSubmitFromProvider()) return $items;
+
+        $template = new pb2bDocflowTemplate((int) $this->data['template_id']);
+        if (!$template->id || (int) $template->data['company_id'] !== (int) $this->data['reviewer_company_id']) return $items;
+
+        $requirements = array();
+        foreach ($template->getItemsByCompanyType($provider->getType()) as $requirement)
+            $requirements[(int) $requirement->id] = $requirement;
+
+        foreach ($items as $item) {
+            $requirement = $requirements[(int) $item->data['template_item_id']] ?? null;
+            if (!$requirement) continue;
+            $item->setField('reviewer_name', $requirement->data['name']);
+            $item->setField('reviewer_comment', $requirement->data['comment']);
+        }
+
+        return $items;
+    }
 
     /**
      * Возвращает компанию-инициатор (покупатель)
@@ -162,6 +190,20 @@ class pb2bDocflowRequest extends pb2bWaproObject
         $this->changeStatusAndCreateHistory(pb2bDocflowRequestStatus::APPROVED);
     }
 
+
+    public function applyRejection(array $reasons): void
+    {
+        $items = $this->getItems();
+        $ids = array_map(static fn($item) => (int) $item->id, $items);
+        if (!$reasons || array_diff(array_keys($reasons), $ids))
+            throw new waException('Выберите документы из этого запроса и укажите причины отказа', pb2bHttpStatus::BAD_REQUEST);
+
+        $history_id = $this->changeStatusAndCreateHistory(pb2bDocflowRequestStatus::REJECTED);
+        foreach ($items as $item) {
+            if (isset($reasons[$item->id])) $item->applyRejection($history_id, $reasons[$item->id]);
+            else $item->applyRevoke();
+        }
+    }
 
     /**
      * Запускает процесс отзывания запроса и элементов этого запроса

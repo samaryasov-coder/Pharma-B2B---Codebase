@@ -25,6 +25,8 @@ class pb2bTenderApplicationCollection extends pb2bWaproCollection
             'status' => array('simile' => 'IN', 'value' => array(
                 pb2bTenderApplication::STATUS_DRAFT,
                 pb2bTenderApplication::STATUS_SUBMITTED,
+                pb2bTenderApplication::STATUS_ADMITTED,
+                pb2bTenderApplication::STATUS_REJECTED,
                 pb2bTenderApplication::STATUS_WITHDRAWN,
             )),
         ));
@@ -47,7 +49,9 @@ class pb2bTenderApplicationCollection extends pb2bWaproCollection
             );
         }
         foreach ($rows as $row) {
-            $counts[(int) $row['tender_id']][$row['status']] = (int) $row['cnt'];
+            $status = in_array($row['status'], pb2bTenderApplicationStatus::submittedStatuses(), true)
+                ? pb2bTenderApplication::STATUS_SUBMITTED : $row['status'];
+            $counts[(int) $row['tender_id']][$status] += (int) $row['cnt'];
         }
 
         return $counts;

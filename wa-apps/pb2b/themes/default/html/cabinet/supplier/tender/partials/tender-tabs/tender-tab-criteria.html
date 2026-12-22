@@ -1,18 +1,18 @@
-<div class="tab-content tender-page__panel tender-page__panel--nonPrice tender-page__panel--with-aside" role="tabpanel" data-tab="nonPrice" hidden>
+<div class="tab-content tender-page__panel tender-page__panel--criteria tender-page__panel--with-aside" role="tabpanel" data-tab="criteria" hidden>
     <div class="tender-page__main">
-        <div class="tender-nonprice">
+        <div class="tender-criteria">
             {if $criteria|default:[]}
-                <div class="tender-nonprice__notice" role="note"><svg aria-hidden="true"><use href="#icon-info"></use></svg><span>Ответить на вопросы можно в процессе подачи заявки на участие в тендере. Ответы увидит только организатор.</span></div>
-                <div class="tender-nonprice__list">
+                <div class="tender-criteria__notice" role="note"><svg aria-hidden="true"><use href="#icon-info"></use></svg><span>Ответить на вопросы можно в процессе подачи заявки на участие в тендере. Ответы увидит только организатор.</span></div>
+                <div class="tender-criteria__list">
                     {foreach $criteria as $criterion}
-                        <section class="detail-field tender-nonprice__criterion">
+                        <section class="detail-field tender-criteria__criterion">
                             <div class="detail-field">
                                 <h3 class="detail-field__label">{$criterion.name|default:'Критерий'|escape}{if $criterion.is_mandatory|default:0}<span aria-label=" — обязательный критерий">*</span>{/if}</h3>
                                 {if $criterion.description|default:''}
                                     <p class="detail-field__value">{$criterion.description|escape|nl2br}</p>
                                 {/if}
                             </div>
-                            <div class="tender-nonprice__answer">
+                            <div class="tender-criteria__answer">
                                 {if $criterion.type|default:'text' == 'confirmation'}
                                     <label class="checkbox">
                                         <input type="checkbox" disabled>

@@ -1,24 +1,70 @@
-{if $requested_documents}
-    <section class="supplier-application__section supplier-application__list">
-        <h2 class="detail-section__title">Запрашиваемые документы</h2>
-        {foreach $requested_documents as $document}
-            <article class="supplier-application__list-item">
-                <h3 class="detail-field__label">{$document.name|default:'Документ'|escape}</h3>
-                {if $document.description}
-                    <p class="detail-field__value">{$document.description|escape|nl2br}</p>
-                {/if}
-                <p class="detail-field__value">
-                    {if $document.is_required}Обязательный{else}Необязательный{/if}
-                    <span aria-hidden="true"> · </span>
-                    {if $document.file_name}
-                        Файл загружен: {$document.file_name|escape}
-                    {else}
-                        Файл не загружен
-                    {/if}
-                </p>
-            </article>
-        {/foreach}
-    </section>
-{else}
-    <p class="supplier-application-positions__empty">Организатор не запрашивал документы.</p>
-{/if}
+<div class="table-scroll supplier-application-documents" tabindex="0" role="region" aria-label="Отправленные документы">
+    <table class="base-table" aria-label="Отправленные документы">
+        <colgroup>
+            <col class="supplier-application-documents__number">
+            <col class="supplier-application-documents__name">
+            <col>
+            <col class="supplier-application-documents__attachment">
+        </colgroup>
+        <thead>
+            <tr>
+                <th scope="col">Номер</th>
+                <th scope="col">Запрошенный документ</th>
+                <th scope="col">Описание и шаблон</th>
+                <th scope="col">Прикреплённый файл</th>
+            </tr>
+        </thead>
+        <tbody>
+            {assign var=document_number value=0}
+            {assign var=documents_by_requirement value=array_column($application_documents, null, 'tender_document_id')}
+            {assign var=requirements_by_id value=array_column($requested_documents, null, 'id')}
+            {foreach $requested_documents as $requirement}
+                {assign var=document value=$documents_by_requirement[$requirement.id]|default:[]}
+                {assign var=document_number value=$document_number+1}
+                <tr>
+                    <td>{$document_number}</td>
+                    <td>
+                        {$requirement.name|escape}
+                        {if $requirement.is_required}
+                            <span class="prequal-parameter__required" aria-label="Обязательный документ">*</span>
+                        {/if}
+                    </td>
+                    <td>
+                        {$requirement.description|default:'—'|escape|nl2br}
+                        {if $requirement.file_link_id}
+                            <div><a href="/api/supplier/tender/{$tender->id|intval}/documents/download/?scope=template&amp;document_id={$requirement.id|intval}" hx-boost="false">Скачать шаблон</a></div>
+                        {/if}
+                    </td>
+                    <td>
+                        {if $document.file_link_id|default:0}
+                            {capture assign=application_file_url}/api/supplier/tender/{$tender->id|intval}/applications/{$application->id|intval}/documents/{$document.id|intval}/file/{/capture}
+                            {include file="html/cabinet/supplier/tender/partials/tender-application/tender-application-file.html" application_file_url=$application_file_url}
+                        {else}
+                            <span class="base-table__hint">Файл не приложен</span>
+                        {/if}
+                    </td>
+                </tr>
+            {/foreach}
+            {foreach $application_documents as $document}
+                {if isset($requirements_by_id[$document.tender_document_id])}{continue}{/if}
+                {assign var=document_number value=$document_number+1}
+                <tr>
+                    <td>{$document_number}</td>
+                    <td>Дополнительный документ</td>
+                    <td>{$document.comment|default:'—'|escape|nl2br}</td>
+                    <td>
+                        {if $document.file_link_id}
+                            {capture assign=application_file_url}/api/supplier/tender/{$tender->id|intval}/applications/{$application->id|intval}/documents/{$document.id|intval}/file/{/capture}
+                            {include file="html/cabinet/supplier/tender/partials/tender-application/tender-application-file.html" application_file_url=$application_file_url}
+                        {else}
+                            <span class="base-table__hint">Файл не приложен</span>
+                        {/if}
+                    </td>
+                </tr>
+            {/foreach}
+            {if !$document_number}
+                <tr><td colspan="4" class="base-table__empty">Документов в заявке нет.</td></tr>
+            {/if}
+        </tbody>
+    </table>
+</div>

@@ -130,6 +130,14 @@
                             <span class="input-hint">Для участников: вместо цен отображается ранг участника. Цены скрыты до объявления следующего этапа или подведения итогов.<br>Для организатора: вместо цен отображается ранг участника. Цены скрыты до окончания подачи заявок.<br>Использование числового параметра для распределения рангов недоступно.</span>
                         </span>
                     </label>
+                    <label class="checkbox tender-form-control tender-form-control--nested" style="display: none;">
+                        <input type="checkbox" name="organizer_sees_names" value="1" class="js-field-organizer-sees-names" disabled>
+                        <span class="checkmark" aria-hidden="true"></span>
+                        <span class="tender-form-control__copy">
+                            <span class="input-label">Наименования участников в процессе подачи заявок видны организатору (доступно при ранжировании)</span>
+                            <span class="input-hint">Для участников наименования других участников скрыты.<br>Для организатора наименования участников отображаются.</span>
+                        </span>
+                    </label>
                     <label class="radio outline tender-form-control">
                         <input type="radio" name="rank_prices" value="no">
                         <span class="radiomark" aria-hidden="true"></span>
@@ -141,14 +149,7 @@
                 </div>
             </div>
 
-            <label class="checkbox tender-form-control">
-                <input type="checkbox" name="organizer_sees_names" value="1" class="js-field-organizer-sees-names">
-                <span class="checkmark" aria-hidden="true"></span>
-                <span class="tender-form-control__copy">
-                    <span class="input-label">Наименования участников в процессе подачи заявок видны организатору (доступно при ранжировании)</span>
-                    <span class="input-hint">Для участников наименования других участников скрыты.<br>Для организатора наименования участников отображаются.</span>
-                </span>
-            </label>
+
         </div>
     </section>
 

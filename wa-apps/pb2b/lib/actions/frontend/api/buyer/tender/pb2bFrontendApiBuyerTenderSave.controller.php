@@ -23,6 +23,9 @@ class pb2bFrontendApiBuyerTenderSaveController extends pb2bFrontendCabinetContro
 
         $this->response = $this->tenderSuccessPayload($tender, 'Сохранено');
         $this->response['criteria'] = $tender->getCriteria();
+        if ($dto->hasAddresses()) {
+            $this->response['addresses'] = $tender->getAddresses();
+        }
         if ($dto->hasDocuments()) {
             $this->response['documents'] = pb2bTenderDocumentResource::collection($tender->getDocuments());
         }

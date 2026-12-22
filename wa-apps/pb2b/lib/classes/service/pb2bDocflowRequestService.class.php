@@ -77,6 +77,7 @@ class pb2bDocflowRequestService extends pb2bBaseService
         $request_item = new pb2bDocflowRequestItem();
         $result_save = $request_item->save([
             'request_id' => $request->id,
+            'template_item_id' => (int) $template_item->id,
             'reviewer_name' => trim((string) ($template_item->data['name'] ?? '')),
             'reviewer_comment' => trim((string) ($template_item->data['comment'] ?? '')),
             'reviewer_file_link_id' => $reviewer_file_link?->id,
@@ -108,6 +109,37 @@ class pb2bDocflowRequestService extends pb2bBaseService
     {
         $reviewer_company = $this->getReviewerCompanyWithAssert($reviewer_company_id);
         $provider_company = $this->getProviderCompanyWithAssert($provider_company_id);
+        return $this->createRequest($reviewer_company, $provider_company, $process_type, $reviewer_company, $comment, $template_item_ids);
+    }
+
+    public function getOrCreateApprovalFromProvider(pb2bCompany $provider, int $reviewer_company_id): pb2bDocflowRequest
+    {
+        $model = new pb2bCompanyModel();
+        $model->query('START TRANSACTION');
+        try {
+            $model->lockById((int) $provider->id);
+            $reviewer = $this->getReviewerCompanyWithAssert($reviewer_company_id);
+            $request = $this->findApprovalRequest($provider, $reviewer, true);
+            if (!$request) {
+                $request = $this->createRequest($reviewer, $provider, 1, $provider);
+            } elseif ($request->getStatus() === pb2bDocflowRequestStatus::WAITING_PROVIDER
+                && !(new pb2bDocflowRequestItemsModel())->existsByField('request_id', $request->id)) {
+                $template = $this->docflowTemplateService->getOrCreateTemplate(1, (int) $reviewer->id);
+                if ($template && (int) $template->id === (int) $request->data['template_id']) {
+                    foreach ($template->getItemsByCompanyType($provider->getType()) as $item)
+                        $this->addItem($request, $item);
+                }
+            }
+            $model->query('COMMIT');
+            return $request;
+        } catch (Throwable $e) {
+            $model->query('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    private function createRequest(pb2bCompany $reviewer_company, pb2bCompany $provider_company, int $process_type, pb2bCompany $initiator, ?string $comment = null, ?array $template_item_ids = null): pb2bDocflowRequest
+    {
         if ($reviewer_company->id == $provider_company->id)
             throw new waException('Компания-инициатор и компания-получатель не могут совпадать', pb2bHttpStatus::BAD_REQUEST);
 
@@ -116,8 +148,12 @@ class pb2bDocflowRequestService extends pb2bBaseService
             throw new waException('Ошибка создания шаблона для компании-инициатора', pb2bHttpStatus::INTERNAL_SERVER_ERROR);
 
         $reviewer_template_items = $reviewer_template->getItemsByCompanyType($provider_company->getType());
-        if (empty($reviewer_template_items))
-            throw new waException('В шаблоне отсутствуют элементы для компании-поставщика', pb2bHttpStatus::NOT_FOUND);
+        if (empty($reviewer_template_items)) {
+            $message = $initiator === $provider_company
+                ? 'Покупатель пока не добавил документы для одобрения.'
+                : 'В шаблоне отсутствуют элементы для компании-поставщика';
+            throw new waException($message, pb2bHttpStatus::NOT_FOUND);
+        }
 
         if (!is_null($template_item_ids)){
             $template_item_ids = array_map('intval', $template_item_ids);
@@ -139,13 +175,18 @@ class pb2bDocflowRequestService extends pb2bBaseService
             'template_id' => $reviewer_template->id,
             'status' => pb2bDocflowRequestStatus::WAITING_PROVIDER->value,
             'status_datetime' => date('Y-m-d H:i:s'),
-            'comment' => trim($comment) ?: null,
-            'contact_id' => $reviewer_company->getContact()?->getId(),
+            'comment' => trim((string) $comment) ?: null,
+            'contact_id' => $initiator->getContact()?->getId(),
         ]);
         if (!empty($result_save['error']))
             throw new waException($result_save['message'] ?? 'Не удалось создать запрос', pb2bHttpStatus::BAD_REQUEST);
 
-        $this->createHistoryForRequest($request, null);
+        $history = (new pb2bDocflowRequestHistory())->save(array(
+            'request_id' => $request->id,
+            'status_from' => null,
+            'status_to' => $request->getStatus()->value,
+        ));
+        if (!empty($history['error'])) throw new waException($history['message'], pb2bHttpStatus::BAD_REQUEST);
 
         foreach ($reviewer_template_items as $item)
             $this->addItem($request, $item);
@@ -167,32 +208,50 @@ class pb2bDocflowRequestService extends pb2bBaseService
         if (!$request->canCancelFromReviewer())
             throw new waException('Запрос нельзя отменять в текущем статусе', pb2bHttpStatus::BAD_REQUEST);
 
-        $old_status = $request->getStatus();
         $request->applyCancel();
-        $this->createHistoryForRequest($request, $old_status);
 
         return $request;
     }
 
+
+    public function getRequestForReview(int $request_id, int $reviewer_company_id): pb2bDocflowRequest
+    {
+        $request = $this->getRequestWithAssert($request_id);
+        $reviewer = $this->getReviewerCompanyWithAssert($reviewer_company_id);
+        if (!pb2bDocflowRequestPolicy::approveFromReviewer($request, $reviewer))
+            throw new waException('Запрос не доступен', pb2bHttpStatus::FORBIDDEN);
+        if (!$request->canApproveFromReviewer())
+            throw new waException('Запрос не ожидает проверки', pb2bHttpStatus::CONFLICT);
+
+        return $request;
+    }
 
     public function approveFromReviewer(int $request_id, int $reviewer_company_id): pb2bDocflowRequest
     {
-        $request = $this->getRequestWithAssert($request_id);
-        $reviewer_company = $this->getReviewerCompanyWithAssert($reviewer_company_id);
-
-        if (!pb2bDocflowRequestPolicy::approveFromReviewer($request, $reviewer_company))
-            throw new waException('Запрос не доступен', pb2bHttpStatus::FORBIDDEN);
-
-        if (!$request->canApproveFromReviewer())
-            throw new waException('Запрос нельзя утвердить в текущем статусе', pb2bHttpStatus::BAD_REQUEST);
-
-        $old_status = $request->getStatus();
-        $request->applyApprove();
-        $this->createHistoryForRequest($request, $old_status);
-
-        return $request;
+        return $this->reviewRequest($request_id, $reviewer_company_id, null);
     }
 
+    public function rejectFromReviewer(int $request_id, int $company_id, array $item_reasons): pb2bDocflowRequest
+    {
+        return $this->reviewRequest($request_id, $company_id, $item_reasons);
+    }
+
+    private function reviewRequest(int $request_id, int $reviewer_company_id, ?array $reasons): pb2bDocflowRequest
+    {
+        $model = new pb2bDocflowRequestModel();
+        $model->query('START TRANSACTION');
+        try {
+            $model->lockById($request_id);
+            $request = $this->getRequestForReview($request_id, $reviewer_company_id);
+            if ($reasons === null) $request->applyApprove();
+            else $request->applyRejection($reasons);
+            $model->query('COMMIT');
+            return $request;
+        } catch (Throwable $e) {
+            $model->query('ROLLBACK');
+            throw $e;
+        }
+    }
 
     public function uploadItemFromProvider(int $request_item_id, waRequestFile $file, $provider_company_id, ?string $provider_comment = null): pb2bDocflowRequestItem
     {
@@ -228,9 +287,7 @@ class pb2bDocflowRequestService extends pb2bBaseService
 
         $this->checkItemsForUploadedWithAssert($request);
 
-        $old_status = $request->getStatus();
         $request->applySubmit();
-        $this->createHistoryForRequest($request, $old_status);
 
         return $request;
     }
@@ -247,9 +304,7 @@ class pb2bDocflowRequestService extends pb2bBaseService
         if (!$request->canRevokeFromProvider())
             throw new waException('Запрос нельзя отзывать в текущем статусе', pb2bHttpStatus::BAD_REQUEST);
 
-        $old_status = $request->getStatus();
         $request->applyRevoke();
-        $this->createHistoryForRequest($request, $old_status);
 
         return $request;
     }
@@ -298,6 +353,52 @@ class pb2bDocflowRequestService extends pb2bBaseService
         return $this->getListByRole('provider', $company_id);
     }
 
+    public function getApprovalFromReviewer(pb2bCompany $reviewer, int $provider_company_id): ?pb2bDocflowRequest
+    {
+        $provider = $this->getProviderCompanyWithAssert($provider_company_id);
+        return $this->findApprovalRequest($provider, $reviewer, true);
+    }
+
+    public function getApprovedFromProvider(int $provider_company_id, int $reviewer_company_id): ?pb2bDocflowRequest
+    {
+        $provider_company = $this->getProviderCompanyWithAssert($provider_company_id);
+        $reviewer_company = $this->getReviewerCompanyWithAssert($reviewer_company_id);
+        return $this->findApprovalRequest($provider_company, $reviewer_company);
+    }
+
+    private function findApprovalRequest(pb2bCompany $provider, pb2bCompany $reviewer, bool $include_pending = false): ?pb2bDocflowRequest
+    {
+        $statuses = array(pb2bDocflowRequestStatus::APPROVED->value);
+        if ($include_pending) {
+            $statuses[] = pb2bDocflowRequestStatus::WAITING_PROVIDER->value;
+            $statuses[] = pb2bDocflowRequestStatus::WAITING_REVIEW->value;
+            $statuses[] = pb2bDocflowRequestStatus::REJECTED->value;
+        }
+        $collection = new pb2bDocflowRequestCollection(array('items' => array(
+            'provider_company_id' => array('value' => (int) $provider->id),
+            'reviewer_company_id' => array('value' => (int) $reviewer->id),
+            'process_type' => array('value' => 1),
+            'status' => array('simile' => 'in', 'value' => $statuses),
+        )));
+        $requests = $collection->getCollection(array(
+            'key' => false,
+            'select' => array('id' => null, 'status' => null, 'expires_datetime' => null),
+            'order' => array('id' => 'DESC'),
+        ));
+        $pending_id = null;
+        foreach ($requests as $request) {
+            if ($request['status'] !== pb2bDocflowRequestStatus::APPROVED->value) {
+                $pending_id ??= (int) $request['id'];
+                continue;
+            }
+            $expires = $request['expires_datetime'];
+            if ($expires === null || $expires === '' || strtotime($expires) > time())
+                return $this->getRequestWithAssert((int) $request['id']);
+        }
+
+        return $pending_id ? $this->getRequestWithAssert($pending_id) : null;
+    }
+
     public function getItemList(int $request_id){
         $collection = new pb2bDocflowRequestCollection(
             "ItemsWithItems.id=$request_id&ItemsWithItems.process_type=1"
@@ -318,11 +419,4 @@ class pb2bDocflowRequestService extends pb2bBaseService
 
         return $rows;
     }
-
-    public function rejectFromReviewer(int $request_id, int $company_id, array $item_reasons){
-        $request = new pb2bDocflowRequest($request_id);
-        return $request->rejectFromReviewer($company_id, null, $item_reasons);
-    }
-
-
 }

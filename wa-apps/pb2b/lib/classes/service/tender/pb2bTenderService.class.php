@@ -13,14 +13,132 @@ class pb2bTenderService extends pb2bBaseService
         $this->procedureCodeService = $procedureCodeService ?? new pb2bProcedureCodeService();
     }
 
-    private function getBuyerCompanyWithAssert(int $company_id): pb2bCompany
+    /**
+     * Строка tender_types по code или null.
+     */
+    public static function getTypeConfigByCode(string $type_code): ?array
+    {
+        $type_code = trim($type_code);
+        if ($type_code === '') return null;
+        $by_code = (array) pb2bWaproHelper::getConfigOption('tender_types', 'code');
+        $row = $by_code[$type_code] ?? null;
+        return is_array($row) ? $row : null;
+    }
+    /**
+     * Шаги мастера создания/редактирования для типа (key + label, порядок из config).
+     *
+     * @return list<array{key: string, label: string}>
+     */
+    public static function getCreateSteps(string $type_code): array
+    {
+        $row = self::getTypeConfigByCode($type_code);
+        if ($row === null) {
+            return array();
+        }
+
+        $raw = $row['create_steps'] ?? null;
+        if (!is_array($raw) || !$raw) {
+            return array();
+        }
+
+        $steps = array();
+        foreach ($raw as $step) {
+            if (!is_array($step)) {
+                continue;
+            }
+            $key = trim((string) ($step['key'] ?? ''));
+            if ($key === '') {
+                continue;
+            }
+            $label = trim((string) ($step['label'] ?? ''));
+            $steps[] = array(
+                'key' => $key,
+                'label' => $label !== '' ? $label : $key,
+            );
+        }
+
+        return $steps;
+    }
+    /**
+     * Заголовок мастера создания: из config или «Редактирование …» при $edit.
+     */
+    public static function getCreateTitle(string $type_code, bool $edit = false): string
+    {
+        $row = self::getTypeConfigByCode($type_code);
+        $create_title = '';
+        if ($row !== null) {
+            $create_title = trim((string) ($row['create_title'] ?? ''));
+            if ($create_title === '') {
+                $create_title = trim((string) ($row['name'] ?? $type_code));
+            }
+        }
+        if ($create_title === '') {
+            $create_title = $type_code !== '' ? $type_code : 'процедуры';
+        }
+
+        if (!$edit) {
+            return $create_title;
+        }
+
+        if (mb_strpos($create_title, 'Создание') === 0) {
+            return 'Редактирование'.mb_substr($create_title, mb_strlen('Создание'));
+        }
+
+        return 'Редактирование: '.$create_title;
+    }
+    /**
+     * Список способов для модалки создания (порядок и тексты из config tender_types).
+     */
+    public static function getCreateModalMethods(): array
+    {
+        $types = (array) pb2bWaproHelper::getConfigOption('tender_types');
+        $methods = array();
+
+        foreach ($types as $row) {
+            if (!is_array($row) || empty($row['code'])) {
+                continue;
+            }
+            if (empty($row['show_in_create_modal'])) {
+                continue;
+            }
+            $code = (string) $row['code'];
+            $methods[] = array(
+                'id' => (int) ($row['id'] ?? 0),
+                'code' => $code,
+                'label' => (string) ($row['modal_name'] ?? $row['name'] ?? $code),
+                'description' => (string) ($row['description'] ?? ''),
+                'create_title' => (string) ($row['create_title'] ?? ($row['name'] ?? $code)),
+                'sort' => (int) ($row['create_modal_sort'] ?? 100),
+            );
+        }
+
+        usort($methods, static function (array $a, array $b): int {
+            return ($a['sort'] <=> $b['sort']) ?: ($a['id'] <=> $b['id']);
+        });
+
+        foreach ($methods as &$method) {
+            unset($method['sort']);
+        }
+        unset($method);
+
+        return $methods;
+    }
+
+    public function getBuyerCompanyWithAssert(int $company_id): pb2bCompany
     {
         $company = new pb2bCompany($company_id);
         if (!$company->id || !$company->isBuyer()) throw new waException('Не найдена компания-покупатель', pb2bHttpStatus::NOT_FOUND);
         return $company;
     }
 
-    private function getTenderWithAssert(int $tender_id): pb2bTender
+    public function getSupplierCompanyWithAssert(int $company_id): pb2bCompany
+    {
+        $company = new pb2bCompany($company_id);
+        if (!$company->id || !$company->isSupplier()) throw new waException('Не найдена компания-поставщик', pb2bHttpStatus::NOT_FOUND);
+        return $company;
+    }
+
+    public function getTenderWithAssert(int $tender_id): pb2bTender
     {
         if ($tender_id <= 0) throw new waException('Тендер не найден', pb2bHttpStatus::NOT_FOUND);
         $tender = new pb2bTender($tender_id);
@@ -32,6 +150,17 @@ class pb2bTenderService extends pb2bBaseService
     {
         $tender = $this->getTenderWithAssert($tender_id);
         if (!pb2bTenderPolicy::view($tender, $company)) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
+
+        return $tender;
+    }
+
+    public function getTenderFromSupplier(int $tender_id, pb2bCompany $company): pb2bTender
+    {
+        $tender = $this->getTenderWithAssert($tender_id);
+        $has_invitation = !empty($tender->data['is_private']) && $tender->hasInvitationFromSupplier((int) $company->id);
+        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation) || !$tender->isVisibleToSupplier()) {
+            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
+        }
 
         return $tender;
     }
@@ -64,13 +193,14 @@ class pb2bTenderService extends pb2bBaseService
                     'end_at' => null,
                     'approval_required' => null,
                     'hide_initial_price' => null,
-                    'budget' => null,
+                    'total_price_with_vat' => null,
                     'past_prequal_tender_id' => null,
                     array('field' => 'name', 'table' => 'C', 'as' => 'organizer_name'),
                     array('field' => 'company_type', 'table' => 'C', 'as' => 'organizer_company_type'),
                     array('field' => 'type_organization', 'table' => 'C', 'as' => 'organizer_organization_type'),
                     array('field' => 'id', 'table' => 'A', 'as' => 'application_id'),
                     array('field' => 'status', 'table' => 'A', 'as' => 'application_status'),
+                    array('field' => 'locality', 'table' => 'PA', 'as' => 'city'),
                 ),
                 'order' => array('published_at' => 'DESC', 'id' => 'DESC'),
             ));
@@ -90,6 +220,8 @@ class pb2bTenderService extends pb2bBaseService
         return $items;
     }
 
+    /** Возвращает процедуры, покупателя */
+    // TODO переделать также как у поставщика через коллекцию нормально 
     public function listFromBuyer(pb2bCompany $company, array $filters = array()): array
     {
         $rows = (new pb2bTenderCollection())->getBuyerList((int) $company->id, $filters);
@@ -114,60 +246,15 @@ class pb2bTenderService extends pb2bBaseService
 
    
 
-    public function getBuyerOverview(int $tender_id, pb2bCompany $company): array
-    {
-        $tender = $this->getTenderFromBuyer($tender_id, $company);
-        $counts_by_tender = (new pb2bTenderApplicationCollection())->applicationCountsByTenderIds(array((int) $tender->id));
-        $application_counts = $counts_by_tender[(int) $tender->id];
-        $recent_applications = (new pb2bTenderApplicationCollection(
-            'tender_id=' . (int) $tender->id . '&status=' . pb2bTenderApplication::STATUS_SUBMITTED
-        ))->getCollection(array(
-            'key' => false,
-            'select' => array('id' => null, 'submitted_at' => null),
-            'order' => array('submitted_at' => 'DESC', 'id' => 'DESC'),
-            'limit' => 2,
-        ));
-
-        return array(
-            'tender' => $tender,
-            'organizer' => $company,
-            'tender_status' => pb2bWaproHelper::getConfigOption('tender_statuses', 'id')[(int) $tender->data['status']] ?? array(),
-            'tender_type' => pb2bWaproHelper::getConfigOption('tender_types', 'id')[(int) $tender->data['type']] ?? array(),
-            'review_started' => $tender->isReviewStarted(),
-            'deadline' => pb2bHelper::resolveTenderDeadline((string) ($tender->data['end_at'] ?? ''), true),
-            'recent_applications' => $recent_applications,
-            'counts' => array(
-                'invited' => count($tender->getInvitations()),
-                'participants' => array_sum($application_counts),
-                'proposals' => $application_counts[pb2bTenderApplication::STATUS_SUBMITTED],
-            ),
-            'permissions' => array(
-                'can_edit' => pb2bTenderPolicy::update($tender, $company) && $tender->canEdit(),
-                'can_start_review' => pb2bTenderPolicy::startReview($tender, $company) && $tender->canStartReview(),
-                'can_select_winner' => pb2bTenderPolicy::selectWinner($tender, $company) && $tender->canSelectWinner(),
-            ),
-        );
-    }
-
-    /** Получает тендер, доступный поставщику. */
-    public function getFromSupplier(int $tender_id, pb2bCompany $company): pb2bTender
-    {
-        $tender = $this->getTenderWithAssert($tender_id);
-        if (!$company->id || !$company->isSupplier()) throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        $has_invitation = !empty($tender->data['is_private']) && $tender->hasInvitationFromSupplier((int) $company->id);
-        if (!pb2bTenderPolicy::viewAsSupplier($tender, $company, $has_invitation) || !$tender->isVisibleToSupplier()) {
-            throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
-        }
-        if (!empty($tender->data['hide_initial_price'])) {
-            $tender = clone $tender;
-            $tender->setField('budget', null);
-        }
-        return $tender;
-    }
-
     public function getSupplierOverview(int $tender_id, pb2bCompany $company): array
     {
-        $tender = $this->getFromSupplier($tender_id, $company);
+        $tender = $this->getTenderFromSupplier($tender_id, $company);
+        if (!empty($tender->data['hide_initial_price'])) {
+            $tender = clone $tender;
+            $tender->setField('total_price_with_vat', null);
+            $tender->setField('total_price_without_vat', null);
+            $tender->setField('vat_amount', null);
+        }
         $organizer = new pb2bCompany((int) $tender->data['organizer_company_id']);
         $application = $tender->getApplicationBySupplier((int) $company->id);
         $admission_code = (string) ($application->data['admission_status'] ?? 'pending');
@@ -197,10 +284,11 @@ class pb2bTenderService extends pb2bBaseService
                 })),
             ),
             'participation' => array(
-                'url' => '/cabinet/supplier/tender/' . (int) $tender->id . '/participation/',
+                'url' => pb2bHelper::supplierTenderParticipationUrl($tender_id),
+                'application_url' => $application ? pb2bHelper::supplierTenderApplicationUrl($tender_id) : null,
                 'closed' => $this->isSupplierParticipationClosed($tender),
                 'requires_prequalification' => (int) ($tender->data['past_prequal_tender_id'] ?? 0) > 0,
-                'tender_status_code' => pb2bTenderStatus::tryFromId((int) $tender->data['status'])?->value ?? '',
+                'tender_status_code' => $tender->getStatus()?->value ?? '',
                 'admission_status' => pb2bWaproHelper::getConfigOption('tender_application_admission_statuses', 'code')[$admission_code] ?? array(),
             ),
         );
@@ -294,6 +382,7 @@ class pb2bTenderService extends pb2bBaseService
             'documents' => $tender->getDocuments(),
             'criteria' => $tender->getCriteria(),
             'invitations' => $tender->getInvitations(),
+            'addresses' => $tender->getAddresses(),
         );
     }
 
@@ -373,27 +462,10 @@ class pb2bTenderService extends pb2bBaseService
 
         $patch = $dto->toSaveArray();
         unset($patch['number']);
-        if (
-            array_key_exists('end_at', $patch)
-            && pb2bTender::isReceptionDatetimePassed(
-                $patch['end_at'] !== null ? (string) $patch['end_at'] : null
-            )
-        ) {
-            throw new pb2bValidationException(
-                'Конечный срок подачи заявок должен быть позже текущего времени',
-                array(array(
-                    'step' => 'purchase_params',
-                    'field' => 'end_at',
-                    'message' => 'Выберите время позже текущего',
-                )),
-                pb2bHttpStatus::BAD_REQUEST
-            );
-        }
-
         if (array_key_exists('title', $patch)) {
             $patch['title'] = trim((string) $patch['title']);
             if ($patch['title'] === ''
-                && pb2bTenderStatus::tryFromId((int) $tender->data['status']) !== pb2bTenderStatus::DRAFT) {
+                && $tender->getStatus() !== pb2bTenderStatus::DRAFT) {
                 throw new pb2bValidationException(
                     'Укажите наименование извещения',
                     array(array(
@@ -406,9 +478,30 @@ class pb2bTenderService extends pb2bBaseService
             }
         }
 
+        if ($dto->hasAddresses()) {
+            $primary_index = $dto->primary_address_index ?? null;
+            if ($primary_index !== null && !array_key_exists($primary_index, $dto->addresses)) {
+                throw new waException('Основной адрес отсутствует в списке', pb2bHttpStatus::BAD_REQUEST);
+            }
+
+            $addresses = (new pb2bAddressService())->saveAddresses(pb2bAddress::ENTITY_TYPE_TENDER, (int) $tender->id, $dto->addresses);
+            $address_ids = array_map(static fn(pb2bAddress $address): int => (int) $address->id, $addresses);
+            $primary_id = isset($tender->data['primary_address_id']) ? (int) $tender->data['primary_address_id'] : null;
+            if ($primary_index !== null) {
+                $primary_id = $address_ids[$primary_index];
+            } elseif (!in_array($primary_id, $address_ids, true)) {
+                $primary_id = $address_ids ? min($address_ids) : null;
+            }
+            $patch['primary_address_id'] = $primary_id;
+        }
+
         if ($patch) {
             $save_data = $tender->data;
-            unset($save_data['create_datetime'], $save_data['update_datetime']);
+            unset(
+                $save_data['create_datetime'], $save_data['update_datetime'],
+                $save_data['total_price_with_vat'], $save_data['total_price_without_vat'], $save_data['vat_amount'],
+                $save_data['primary_address_id']
+            );
             foreach ($patch as $key => $value) {
                 $save_data[$key] = $value;
             }
@@ -571,6 +664,7 @@ class pb2bTenderService extends pb2bBaseService
         $model = new pb2bTenderItemModel();
         $model->query('START TRANSACTION');
         try {
+            $locked_row = $tender->model->lockForUpdate((int) $tender->id);
             $remaining = array_fill_keys(array_column($tender->getItems(), 'id'), true);
             $seen = array();
             foreach ($rows as $row) {
@@ -614,10 +708,42 @@ class pb2bTenderService extends pb2bBaseService
                     );
                 }
             }
+            $this->saveItemTotals($tender, $locked_row);
             $model->query('COMMIT');
         } catch (Throwable $e) {
             $model->query('ROLLBACK');
             throw $e;
+        }
+    }
+
+    private function saveItemTotals(pb2bTender $tender, array $locked_row): void
+    {
+        $without_vat = 0.0;
+        $vat = 0.0;
+        $has_price = false;
+        foreach ($tender->getItems() as $item) {
+            if ($item['total_price_without_vat'] === null) continue;
+
+            $has_price = true;
+            $without_vat += (float) $item['total_price_without_vat'];
+            $vat += (float) $item['vat_amount'];
+        }
+
+        $without_vat = $has_price ? round($without_vat, 2) : null;
+        $vat = $has_price ? round($vat, 2) : null;
+        $total = $has_price ? round($without_vat + $vat, 2) : null;
+        $save_data = array_replace($locked_row, array(
+            'total_price_with_vat' => $total,
+            'total_price_without_vat' => $without_vat,
+            'vat_amount' => $vat,
+        ));
+        unset($save_data['create_datetime'], $save_data['update_datetime']);
+        foreach ($locked_row as $field => $value) {
+            $tender->setField($field, $value);
+        }
+        $result = $tender->save($save_data);
+        if (!empty($result['error'])) {
+            throw new waException((string) ($result['message'] ?? 'Не удалось сохранить суммы тендера'), pb2bHttpStatus::BAD_REQUEST);
         }
     }
 
@@ -772,7 +898,7 @@ class pb2bTenderService extends pb2bBaseService
 
     public function isSupplierParticipationClosed(pb2bTender $tender): bool
     {
-        $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+        $status = $tender->getStatus();
 
         return pb2bTenderStatus::isSupplierParticipationClosed($status?->value ?? '');
     }
@@ -828,7 +954,7 @@ class pb2bTenderService extends pb2bBaseService
         string $reason,
         ?waContact $actor
     ): void {
-        $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+        $status = $tender->getStatus();
         $evaluation_id = pb2bTenderStatus::EVALUATION->id();
         $summarizing_results_id = pb2bTenderStatus::SUMMARIZING_RESULTS->id();
         if ($evaluation_id <= 0 || $summarizing_results_id <= 0) {
@@ -848,7 +974,7 @@ class pb2bTenderService extends pb2bBaseService
                     (int) ($to_evaluation['http_status'] ?? pb2bHttpStatus::BAD_REQUEST)
                 );
             }
-            $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+            $status = $tender->getStatus();
         }
 
         if ($status === pb2bTenderStatus::EVALUATION) {
@@ -865,7 +991,7 @@ class pb2bTenderService extends pb2bBaseService
                 );
             }
 
-            $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+            $status = $tender->getStatus();
         }
 
         if ($status !== pb2bTenderStatus::SUMMARIZING_RESULTS) {
@@ -970,14 +1096,14 @@ class pb2bTenderService extends pb2bBaseService
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
 
-        if (pb2bTenderType::tryFromId((int) $tender->data['type']) !== pb2bTenderType::PRICE_REQUEST) {
+        if ($tender->getType() !== pb2bTenderType::PRICE_REQUEST) {
             throw new waException(
                 'Начать рассмотрение можно только для запроса цен',
                 pb2bHttpStatus::CONFLICT
             );
         }
 
-        $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+        $status = $tender->getStatus();
         $reason_text = ($reason !== null && trim($reason) !== '')
             ? trim($reason)
             : 'Начало рассмотрения заявок';
@@ -1007,7 +1133,7 @@ class pb2bTenderService extends pb2bBaseService
         }
 
         if ($status === pb2bTenderStatus::PUBLISHED) {
-            if (!$tender->canStartReview()) {
+            if ($tender->isApplicationDeadlineOpen()) {
                 throw new waException(
                     'Приём заявок ещё не закончен',
                     pb2bHttpStatus::CONFLICT
@@ -1025,7 +1151,7 @@ class pb2bTenderService extends pb2bBaseService
                     (int) ($opened['http_status'] ?? pb2bHttpStatus::BAD_REQUEST)
                 );
             }
-            $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+            $status = $tender->getStatus();
         }
 
         if ($status === pb2bTenderStatus::OPENING_APPLICATIONS) {
@@ -1069,7 +1195,7 @@ class pb2bTenderService extends pb2bBaseService
         if (!pb2bTenderPolicy::completeWinner($tender, $company)) {
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
-        if (pb2bTenderType::tryFromId((int) $tender->data['type']) !== pb2bTenderType::PRICE_REQUEST) {
+        if ($tender->getType() !== pb2bTenderType::PRICE_REQUEST) {
             throw new waException(
                 'Выбор победителя доступен только для запроса цен',
                 pb2bHttpStatus::CONFLICT
@@ -1080,7 +1206,7 @@ class pb2bTenderService extends pb2bBaseService
         $row = is_array($tender->data) ? $tender->data : array();
         $completed = !empty($row['winner_selection_completed']);
         $finished_without = !empty($row['finished_without_winner']);
-        $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+        $status = $tender->getStatus();
 
         if ($completed) {
             if (in_array($status, array(pb2bTenderStatus::SUMMARIZING_RESULTS, pb2bTenderStatus::CONTRACT_SIGNING), true) && !$finished_without) {
@@ -1141,7 +1267,7 @@ class pb2bTenderService extends pb2bBaseService
         if (!pb2bTenderPolicy::completeWinner($tender, $company)) {
             throw new waException('Тендер не доступен', pb2bHttpStatus::FORBIDDEN);
         }
-        if (pb2bTenderType::tryFromId((int) $tender->data['type']) !== pb2bTenderType::PRICE_REQUEST) {
+        if ($tender->getType() !== pb2bTenderType::PRICE_REQUEST) {
             throw new waException(
                 'Завершение без победителя доступно только для запроса цен',
                 pb2bHttpStatus::CONFLICT
@@ -1152,7 +1278,7 @@ class pb2bTenderService extends pb2bBaseService
         $row = is_array($tender->data) ? $tender->data : array();
         $completed = !empty($row['winner_selection_completed']);
         $finished_without = !empty($row['finished_without_winner']);
-        $status = pb2bTenderStatus::tryFromId((int) $tender->data['status']);
+        $status = $tender->getStatus();
 
         if ($completed) {
             if (in_array($status, array(pb2bTenderStatus::SUMMARIZING_RESULTS, pb2bTenderStatus::ARCHIVED), true) && $finished_without) {

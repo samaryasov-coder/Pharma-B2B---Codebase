@@ -1,8 +1,6 @@
 {assign var=notice_sections value=['contacts', 'delivery']}
 {assign var=notice_company_details value=true}
-{assign var=notice_delivery_places value=$delivery_places}
-{assign var=_notice_vat_mode value=$card.vat_mode|default:''}
-{assign var=_notice_delivery_address value=$card.delivery_terms|default:''}
+{assign var=_notice_vat_mode value=$tender->data.vat_mode|default:''}
 
 <div class="tender-notice">
     {foreach $notice_sections|default:['parameters', 'delivery', 'additional', 'contacts'] as $_notice_section}
@@ -13,14 +11,14 @@
                     <div class="detail-row">
                         <p class="detail-row__text">
                             Попозиционная закупка:
-                            <strong class="detail-row__value">{if $card.itemized_enabled}Разрешена{else}Не разрешена{/if}</strong>
+                            <strong class="detail-row__value">{if $tender->data.itemized_enabled}Разрешена{else}Не разрешена{/if}</strong>
                         </p>
                         <span class="detail-row__hint" aria-hidden="true"><img src="{$wa_theme_url}img/icons/details/help.png" alt=""></span>
                     </div>
                     <div class="detail-row">
                         <p class="detail-row__text">
                             Подача аналогов закупаемой позиции:
-                            <strong class="detail-row__value">{if $card.allow_analogues}Разрешена{else}Запрещена{/if}</strong>
+                            <strong class="detail-row__value">{if $tender->data.allow_analogues}Разрешена{else}Запрещена{/if}</strong>
                         </p>
                         <span class="detail-row__hint" aria-hidden="true"><img src="{$wa_theme_url}img/icons/details/help.png" alt=""></span>
                     </div>
@@ -28,10 +26,10 @@
                         <p class="detail-row__text">
                             Ограничение предложений указанных в заявке стоимости:
                             <strong class="detail-row__value">
-                                {if $card.hide_initial_price || !isset($card.budget) || $card.budget <= 0}
+                                {if $tender->data.hide_initial_price || !isset($tender->data.total_price_with_vat) || $tender->data.total_price_with_vat <= 0}
                                     Не указан
                                 {else}
-                                    Максимальная цена заявки {$card.budget|number_format:0:',':' '|escape} ₽
+                                    Максимальная цена заявки {$tender->data.total_price_with_vat|number_format:0:',':' '|escape} ₽
                                 {/if}
                             </strong>
                         </p>
@@ -53,25 +51,19 @@
                     <div class="detail-field">
                         <div class="detail-field__label">Адрес поставки</div>
                         <div class="detail-field__value">
-                            {if isset($notice_delivery_places)}
-                                {foreach $notice_delivery_places as $_notice_place}
-                                    {include file="html/cabinet/partials/detail-copy-value.html" detail_copy_value=$_notice_place detail_copy_label="Скопировать адрес поставки"}
-                                {foreachelse}—{/foreach}
-                            {elseif $_notice_delivery_address}
-                                {include file="html/cabinet/partials/detail-copy-value.html" detail_copy_value=$_notice_delivery_address detail_copy_label="Скопировать адрес поставки"}
-                            {else}—{/if}
+                            —
                         </div>
                     </div>
                     <div class="detail-field">
                         <div class="detail-field__label">Условия оплаты</div>
                         <div class="detail-field__value">
-                            {if $card.payment_terms}{$card.payment_terms|escape|nl2br}{else}—{/if}
+                            {if $tender->data.payment_terms}{$tender->data.payment_terms|escape|nl2br}{else}—{/if}
                         </div>
                     </div>
                     <div class="detail-field">
                         <div class="detail-field__label">Дополнительные условия поставки</div>
                         <div class="detail-field__value">
-                            {if $card.additional_delivery_info}{$card.additional_delivery_info|escape|nl2br}{else}—{/if}
+                            {if $tender->data.additional_delivery_info}{$tender->data.additional_delivery_info|escape|nl2br}{else}—{/if}
                         </div>
                     </div>
                 </div>
@@ -83,9 +75,9 @@
                     <div class="detail-field">
                         <div class="detail-field__label">Окончание приёма заявок</div>
                         <div class="detail-tags">
-                            {if $card.end_at}
-                                <span class="detail-tag">{$card.end_at|date_format:"%d.%m.%Y"}г</span>
-                                <span class="detail-tag">{$card.end_at|date_format:"%H:%M"}</span>
+                            {if $tender->data.end_at}
+                                <span class="detail-tag">{$tender->data.end_at|date_format:"%d.%m.%Y"}г</span>
+                                <span class="detail-tag">{$tender->data.end_at|date_format:"%H:%M"}</span>
                             {else}
                                 <span class="detail-tag">—</span>
                             {/if}
@@ -94,9 +86,9 @@
                     <div class="detail-field">
                         <div class="detail-field__label">Плановое подведение итогов</div>
                         <div class="detail-tags">
-                            {if $card.opening_at}
-                                <span class="detail-tag">{$card.opening_at|date_format:"%d.%m.%Y"}г</span>
-                                <span class="detail-tag">{$card.opening_at|date_format:"%H:%M"}</span>
+                            {if $tender->data.opening_at}
+                                <span class="detail-tag">{$tender->data.opening_at|date_format:"%d.%m.%Y"}г</span>
+                                <span class="detail-tag">{$tender->data.opening_at|date_format:"%H:%M"}</span>
                             {else}
                                 <span class="detail-tag">—</span>
                             {/if}
@@ -105,7 +97,7 @@
                     <div class="detail-field detail-field--compact">
                         <div class="detail-field__label">Изменение стоимости</div>
                         <div class="detail-field__value">
-                            {if $card.only_price_reduction}
+                            {if $tender->data.only_price_reduction}
                                 Разрешено только снижение стоимости при изменении предложения
                             {else}
                                 Ограничение только снижением стоимости не установлено
@@ -115,8 +107,8 @@
                     <div class="detail-field detail-field--compact">
                         <div class="detail-field__label">Приоритеты выбора поставщика</div>
                         <div class="detail-field__value">
-                            {if $card.additional_info}
-                                {$card.additional_info|escape|nl2br}
+                            {if $tender->data.additional_info}
+                                {$tender->data.additional_info|escape|nl2br}
                             {else}
                                 Приоритет отдается выбору поставщика, предоставляющему минимальную цену.
                             {/if}
@@ -125,7 +117,7 @@
                 </div>
             </section>
         {elseif $_notice_section == 'contacts'}
-            <section class="detail-section">
+            <section class="detail-section supplier-application__contacts">
                 <h3 class="detail-section__title">Контактная информация</h3>
                 <div class="detail-fields">
                     <div class="detail-field">

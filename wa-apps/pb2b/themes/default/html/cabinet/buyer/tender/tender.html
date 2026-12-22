@@ -1,4 +1,5 @@
-{assign var=tender_data value=$tender.data}
+{assign var=tender_data value=$tender->data}
+{assign var=submitted_statuses value=pb2bTenderApplicationStatus::submittedStatuses()}
 {* Карточка тендера buyer *}
 
 {assign var=created value=$tender_data.create_datetime|default:$tender_data.published_at|default:''}
@@ -9,7 +10,17 @@
     {assign var=access_label value='Открытый'}
 {/if}
 
-{assign var=method_line value=$tender_type.name|default:'Тендер'}
+{assign var=type_name value=''}
+{assign var=status_name value='—'}
+{assign var=status_tone value='info'}
+{if $type}
+    {assign var=type_name value=$type->name()}
+{/if}
+{if $status}
+    {assign var=status_name value=$status->name()}
+    {assign var=status_tone value=$status->type()}
+{/if}
+{assign var=method_line value=$type_name|default:'Тендер'}
 {if $tender_data.number}
     {assign var=method_line value=$method_line|cat:' №'|cat:$tender_data.number}
 {/if}
@@ -17,12 +28,10 @@
 <div
     class="cabinet-container js-cabinet-page"
     data-page="tender"
-    data-application-id="{$application_id|intval}"
     data-role="buyer"
     data-id="{$tender.id|escape}"
-    data-can-start-review="{$permissions.can_start_review|intval|escape}"
-    data-review-started="{$review_started|intval|escape}"
-    data-can-select-winner="{$permissions.can_select_winner|default:0|escape}"
+    data-can-start-review="{$can_start_review|intval|escape}"
+    data-can-select-winner="{$can_select_winner|intval|escape}"
     data-winner-selection-completed="{$tender_data.winner_selection_completed|default:0|escape}"
     data-itemized-enabled="{$tender_data.itemized_enabled|default:0|escape}"
 >
@@ -31,7 +40,7 @@
         <div class="tender-page__header">
             <!-- заголовок -->
             {assign var=tender_header_actions value=''}
-            {if $permissions.can_edit|default:0}
+            {if $can_edit|default:0}
                 {capture assign="tender_header_actions"}
                     <a href="/cabinet/buyer/tender/{$tender.id|escape}/edit/" class="button secondary js-buyer-tender-edit">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -51,7 +60,7 @@
                 <div class="buyer-tender-card__main">
                     <div class="buyer-tender-card__title-row">
                         <h2 class="buyer-tender-card__title">{$tender_data.title|default:'Без названия'|escape}</h2>
-                        {include file="html/cabinet/partials/badge.html" badge_text=$tender_status.name|default:'—' badge_tone=$tender_status.tone|default:'info' badge_class='js-buyer-tender-status'}
+                        {include file="html/cabinet/partials/badge.html" badge_text=$status_name badge_tone=$status_tone badge_class='js-buyer-tender-status'}
                     </div>
                     <div class="buyer-tender-card__meta">
                         <span>Дата создания: {if $created}{$created|date_format:"%d.%m.%Y"}{else}—{/if}</span>
@@ -61,30 +70,40 @@
                         <span>{$access_label|escape}</span>
                     </div>
                 </div>
+                {assign var=proposals_count value=0}
+                {assign var=admitted_count value=0}
+                {foreach $applications as $application}
+                    {if in_array($application.status, $submitted_statuses, true)}
+                        {assign var=proposals_count value=$proposals_count+1}
+                    {/if}
+                    {if pb2bTenderApplicationStatus::tryFrom($application.status) == pb2bTenderApplicationStatus::ADMITTED}
+                        {assign var=admitted_count value=$admitted_count+1}
+                    {/if}
+                {/foreach}
                 <div class="buyer-tender-card__metrics">
                     <div class="buyer-tender-card__metric">
                         <span class="buyer-tender-card__metric-label">Приглашено</span>
-                        <span class="buyer-tender-card__metric-value">{$counts.invited|default:0|escape}</span>
+                        <span class="buyer-tender-card__metric-value">{$invitations|count|escape}</span>
                     </div>
                     <div class="buyer-tender-card__metric">
                         <span class="buyer-tender-card__metric-label">Участники</span>
-                        <span class="buyer-tender-card__metric-value">{$counts.participants|default:0|escape}</span>
+                        <span class="buyer-tender-card__metric-value js-buyer-participants-count">{$applications|count|escape}</span>
                     </div>
                     <div class="buyer-tender-card__metric">
                         <span class="buyer-tender-card__metric-label">Предложения</span>
-                        <span class="buyer-tender-card__metric-value">{$counts.proposals|default:0|escape}</span>
+                        <span class="buyer-tender-card__metric-value">{$proposals_count|escape}</span>
+                    </div>
+                    <div class="buyer-tender-card__metric">
+                        <span class="buyer-tender-card__metric-label">Участвуют</span>
+                        <span class="buyer-tender-card__metric-value">{$admitted_count|escape}</span>
                     </div>
                     <div class="buyer-tender-card__deadline">
                         <span class="buyer-tender-card__metric-label">Окончание приёма заявок</span>
-                        <div class="buyer-tender-card__deadline-row">
-                            <span class="buyer-tender-card__metric-value{if $deadline.expired} is-expired{/if}">
-                                {if $tender_data.end_at}{$tender_data.end_at|date_format:"%d.%m.%Y в %H:%M"}{else}—{/if}
+                        <div class="buyer-tender-card__deadline-row js-buyer-tender-deadline" data-end-at="{$tender_data.end_at|default:''|escape}">
+                            <span class="buyer-tender-card__metric-value js-buyer-tender-deadline-date">—</span>
+                            <span class="js-buyer-tender-deadline-label" hidden>
+                                {include file="html/cabinet/partials/badge.html" badge_text="" badge_size='small' badge_variant='tag' badge_outline=true badge_tone='neutral'}
                             </span>
-                            {if $deadline.label}
-                                {assign var=deadline_badge_tone value='neutral'}
-                                {if $deadline.expired}{assign var=deadline_badge_tone value='disabled'}{/if}
-                                {include file="html/cabinet/partials/badge.html" badge_text=$deadline.label badge_size='small' badge_variant='tag' badge_outline=true badge_tone=$deadline_badge_tone}
-                            {/if}
                         </div>
                     </div>
                 </div>

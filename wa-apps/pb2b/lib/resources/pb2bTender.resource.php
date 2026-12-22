@@ -100,10 +100,13 @@ class pb2bTenderResource extends pb2bBaseJsonResource
             'opening_at' => $row['opening_at'] ?? null,
             'docs_end_at' => $row['docs_end_at'] ?? null,
             'published_at' => $row['published_at'] ?? null,
-            'budget' => ($row['budget'] ?? null) === '' ? null : ($row['budget'] ?? null),
+            'total_price_with_vat' => $row['total_price_with_vat'] ?? null,
+            'total_price_without_vat' => $row['total_price_without_vat'] ?? null,
+            'vat_amount' => $row['vat_amount'] ?? null,
             'currency' => (string) ($row['currency'] ?? ''),
             'payment_terms' => (string) ($row['payment_terms'] ?? ''),
             'delivery_terms' => (string) ($row['delivery_terms'] ?? ''),
+            'primary_address_id' => isset($row['primary_address_id']) ? (int) $row['primary_address_id'] : null,
             'create_datetime' => $row['create_datetime'] ?? null,
             'update_datetime' => $row['update_datetime'] ?? null,
             'review' => array(
@@ -112,7 +115,7 @@ class pb2bTenderResource extends pb2bBaseJsonResource
             ),
         );
         if ($this->supplier_view && !empty($row['hide_initial_price'])) {
-            unset($result['budget']);
+            unset($result['total_price_with_vat'], $result['total_price_without_vat'], $result['vat_amount']);
         }
 
         return $result;

@@ -1,0 +1,16 @@
+{
+  "id": "pb2b",
+  "name": "Pharma pb2b",
+  "purpose": "Webasyst-приложение pb2b; назначение уточняется",
+  "profile": "classic-app",
+  "app_id": "pb2b",
+  "component_id": null,
+  "webroot": ".",
+  "code_root": "wa-apps/pb2b",
+  "php_version": null,
+  "default_branch": null,
+  "sources": {"reference": [], "archive": [], "ux": []},
+  "domain": {"entities": ["компании", "тендеры", "предквалификации", "документы", "теги"], "roles": ["buyer", "supplier"], "rules": [], "integrations": []},
+  "environments": [],
+  "standing_authorizations": []
+}

@@ -13,21 +13,29 @@
                 <div class="creation-card tender-lots-card tender-form-card tender-form-card--sectioned">
                     <div class="tender-lots-card__head">
                         <div class="tender-lots-card__title-row">
-                            <div class="creation-card-title tender-lots-card__title tender-form-card__title">Заполнение лотов</div>
-                            <div class="button-group js-lots-apply-template" role="group" aria-label="Шаблоны позиции" title="Шаблоны будут доступны позже">
-                                <button type="button" class="button secondary">
-                                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.3125 1.25C5.13991 1.25 5 1.38991 5 1.5625V12.1875C5 12.3601 5.13991 12.5 5.3125 12.5H13.4375C13.6101 12.5 13.75 12.3601 13.75 12.1875V8.4375C13.75 7.22938 12.7706 6.25 11.5625 6.25H10.3125C9.44955 6.25 8.75 5.55044 8.75 4.6875V3.4375C8.75 2.22938 7.77062 1.25 6.5625 1.25H5.3125ZM9.58908 1.8063C9.85121 2.29164 10 2.84719 10 3.4375V4.6875C10 4.86009 10.1399 5 10.3125 5H11.5625C12.1527 5 12.7081 5.14874 13.1934 5.41076C12.4989 3.79615 11.2036 2.50073 9.58908 1.8063ZM15 12.1875C15 13.0504 14.3004 13.75 13.4375 13.75H11.25V15.9375C11.25 16.8004 10.5504 17.5 9.6875 17.5H1.5625C0.699555 17.5 0 16.8004 0 15.9375V5.3125C0 4.44955 0.699555 3.75 1.5625 3.75H3.125C3.3352 3.75 3.54363 3.758 3.75 3.77371V1.5625C3.75 0.699555 4.44955 0 5.3125 0H6.875C7.33568 0 7.78787 0.0384031 8.22841 0.112312C12.0716 0.757081 15 4.09845 15 8.125V12.1875ZM3.75 5.02799C3.54427 5.00947 3.33581 5 3.125 5H1.5625C1.38991 5 1.25 5.13991 1.25 5.3125V15.9375C1.25 16.1101 1.38991 16.25 1.5625 16.25H9.6875C9.86009 16.25 10 16.1101 10 15.9375V13.75H5.3125C4.44955 13.75 3.75 13.0504 3.75 12.1875V5.02799Z" fill="currentColor"/></svg>
-                                    <span>Применить шаблон к позиции</span>
-                                </button>
-                                <button type="button" class="button secondary icon-only" aria-label="Шаблоны">
-                                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.75 8.25L10 12.5L14.25 8.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>
-                                </button>
-                            </div>
+                            {capture assign="lots_header_actions"}
+                                <div class="button-group js-lots-apply-template" role="group" aria-label="Шаблоны позиции" title="Шаблоны будут доступны позже">
+                                    <button type="button" class="button secondary">
+                                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.3125 1.25C5.13991 1.25 5 1.38991 5 1.5625V12.1875C5 12.3601 5.13991 12.5 5.3125 12.5H13.4375C13.6101 12.5 13.75 12.3601 13.75 12.1875V8.4375C13.75 7.22938 12.7706 6.25 11.5625 6.25H10.3125C9.44955 6.25 8.75 5.55044 8.75 4.6875V3.4375C8.75 2.22938 7.77062 1.25 6.5625 1.25H5.3125ZM9.58908 1.8063C9.85121 2.29164 10 2.84719 10 3.4375V4.6875C10 4.86009 10.1399 5 10.3125 5H11.5625C12.1527 5 12.7081 5.14874 13.1934 5.41076C12.4989 3.79615 11.2036 2.50073 9.58908 1.8063ZM15 12.1875C15 13.0504 14.3004 13.75 13.4375 13.75H11.25V15.9375C11.25 16.8004 10.5504 17.5 9.6875 17.5H1.5625C0.699555 17.5 0 16.8004 0 15.9375V5.3125C0 4.44955 0.699555 3.75 1.5625 3.75H3.125C3.3352 3.75 3.54363 3.758 3.75 3.77371V1.5625C3.75 0.699555 4.44955 0 5.3125 0H6.875C7.33568 0 7.78787 0.0384031 8.22841 0.112312C12.0716 0.757081 15 4.09845 15 8.125V12.1875ZM3.75 5.02799C3.54427 5.00947 3.33581 5 3.125 5H1.5625C1.38991 5 1.25 5.13991 1.25 5.3125V15.9375C1.25 16.1101 1.38991 16.25 1.5625 16.25H9.6875C9.86009 16.25 10 16.1101 10 15.9375V13.75H5.3125C4.44955 13.75 3.75 13.0504 3.75 12.1875V5.02799Z" fill="currentColor"/></svg>
+                                        <span>Применить шаблон к позиции</span>
+                                    </button>
+                                    <button type="button" class="button secondary icon-only" aria-label="Шаблоны">
+                                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.75 8.25L10 12.5L14.25 8.25" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>
+                                    </button>
+                                </div>
+                            {/capture}
+                            {include file="html/cabinet/partials/page-header.html"
+                                page_header_title="Заполнение позиций"
+                                page_header_level="h2"
+                                page_header_size="h4"
+                                page_header_title_class=""
+                                page_header_back_url=""
+                                page_header_actions=$lots_header_actions}
                         </div>
                         <div class="js-lots-tabs">
                             {include file="html/cabinet/partials/tabs.html"
-                                tabs=[['id'=>'lots', 'label'=>'Позиции', 'active'=>true], ['id'=>'documents', 'label'=>'Документы']]
-                                tabs_aria="Разделы заполнения лотов"
+                                tabs=[['id'=>'lots', 'label'=>'Позиции', 'active'=>true], ['id'=>'documents', 'label'=>'Запрашиваемые документы']]
+                                tabs_aria="Разделы заполнения позиций"
                                 tabs_with_panels=false}
                         </div>
                     </div>
@@ -57,23 +65,15 @@
                                 <div class="tender-lots-budget__head">Контроль бюджета</div>
                                 <div class="tender-lots-budget__body">
                                     <div class="tender-lots-budget__rows">
-                                        <div class="tender-lots-budget__row"><span>Сумма цен по позициям</span><span class="js-budget-sum-prices">0,00 ₽</span></div>
+                                        <div class="tender-lots-budget__row"><span>Сумма без НДС</span><span class="js-budget-sum-prices">0,00 ₽</span></div>
                                         <div class="tender-lots-budget__row"><span>НДС позиций</span><span class="js-budget-sum-vat">0,00 ₽</span></div>
-                                        <div class="tender-lots-budget__row"><span>НМЦ лота</span><span class="js-budget-nmc js-budget-synced">0,00 ₽</span></div>
-                                        <div class="tender-lots-budget__row"><span>НДС лота</span><span class="js-budget-lot-vat">20%</span></div>
                                     </div>
                                     <div class="tender-lots-budget__divider" aria-hidden="true"></div>
                                     <div class="tender-lots-budget__rows">
-                                        <div class="tender-lots-budget__row"><span>Разница</span><span class="js-budget-diff">0,00 ₽</span></div>
-                                        <div class="tender-lots-budget__row"><span>Соотношение</span><span class="js-budget-ratio">—</span></div>
-                                    </div>
-                                    <div class="tender-lots-budget__synced js-budget-synced-msg" style="display:none;">
-                                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.333A6.667 6.667 0 1 0 8 14.667 6.667 6.667 0 0 0 8 1.333Zm3.138 4.529a.667.667 0 0 1-.096.938L7.377 9.862a.667.667 0 0 1-.942-.02L5.293 8.7a.667.667 0 1 1 .943-.943l.69.69 3.243-2.595a.667.667 0 0 1 .97.01Z" fill="currentColor"/></svg>
-                                        <span>НМЦ соответствует сумме позиций</span>
+                                        <div class="tender-lots-budget__row"><span>Итого с НДС</span><span class="js-budget-total">0,00 ₽</span></div>
                                     </div>
                                     <div class="tender-lots-budget__actions js-budget-actions" style="display:none;">
-                                        <button type="button" class="button secondary js-budget-accept-nmc">Принять сумму по позициям как НМЦ лота</button>
-                                        <button type="button" class="button secondary js-budget-clear-prices">Очистить цену в позициях</button>
+                                        <button type="button" class="button secondary js-budget-clear-prices">Очистить цены в позициях</button>
                                     </div>
                                 </div>
                             </div>

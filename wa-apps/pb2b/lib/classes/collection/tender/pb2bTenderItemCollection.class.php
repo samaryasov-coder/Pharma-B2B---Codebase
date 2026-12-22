@@ -41,7 +41,13 @@ class pb2bTenderItemCollection extends pb2bWaproCollection
             'sort' => null,
             array('field' => 'filename', 'table' => 'FL', 'as' => 'file_name'),
         );
-        if (!$hide_price) $select['max_price_no_vat'] = null;
+        if (!$hide_price) {
+            $select['price_without_vat'] = null;
+            $select['price_with_vat'] = null;
+            $select['total_price_without_vat'] = null;
+            $select['vat_amount'] = null;
+            $select['total_price_with_vat'] = null;
+        }
 
         return $this->getCollection(array(
             'key' => false,

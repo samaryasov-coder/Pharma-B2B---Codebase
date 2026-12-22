@@ -1,0 +1,38 @@
+<section class="detail-section" aria-labelledby="participation-criteria-title">
+    <h2 id="participation-criteria-title" class="tender-participation__panel-title">Неценовые критерии</h2>
+    <div class="tender-participation__panel js-participation-criteria"></div>
+
+    <template class="js-participation-criterion-template">
+        <div class="detail-field detail-field--muted">
+            <div class="tender-form-section__title">
+                <span class="js-criterion-name"></span>
+                <span class="prequal-parameter__required js-criterion-required" aria-label="обязательный критерий">*</span>
+            </div>
+            <div class="prequal-parameter__description js-criterion-description"></div>
+
+            <label class="checkbox prequal-parameter__checkbox" data-criterion-control="confirmation">
+                <input type="checkbox" class="js-participation-criterion-confirmed">
+                <span class="checkmark" aria-hidden="true"></span>
+                <span class="input-label js-criterion-confirmation">Подтверждаю</span>
+            </label>
+            <div class="form-item__file" data-criterion-control="file">
+                <label class="button secondary prequal-document-upload">
+                    <svg aria-hidden="true"><use href="#icon-file-upload"></use></svg>
+                    Загрузить файл
+                    <input type="file" class="js-participation-criterion-file" accept=".pdf,.doc,.docx">
+                </label>
+                <span class="js-participation-criterion-file-name" aria-live="polite"></span>
+                <a class="js-participation-criterion-file-link" hx-boost="false">Скачать файл</a>
+            </div>
+            <div class="tender-form-date-field" data-criterion-control="date">
+                <div class="date-picker">
+                    <input type="text" class="date-select filter-date js-participation-criterion-value js-participation-criterion-date" placeholder="ДД.ММ.ГГГГ" readonly>
+                    <svg aria-hidden="true"><use href="#icon-calendar"></use></svg>
+                </div>
+            </div>
+            <div class="textarea-box" data-criterion-control="text">
+                <textarea class="js-participation-criterion-value" rows="3" placeholder="Введите ответ"></textarea>
+            </div>
+        </div>
+    </template>
+</section>

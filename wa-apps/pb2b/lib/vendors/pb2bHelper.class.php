@@ -5,6 +5,30 @@
  */
 class pb2bHelper
 {
+    public const CABINET_TENDER = 'frontend/cabinetTender';
+    public const CABINET_TENDER_APPLICATION = 'frontend/cabinetTenderApplication';
+    public const CABINET_TENDER_PARTICIPATION = 'frontend/cabinetTenderParticipation';
+
+    public static function supplierTenderUrl(int $tender_id): ?string
+    {
+        return self::supplierCabinetUrl(self::CABINET_TENDER, $tender_id);
+    }
+
+    public static function supplierTenderApplicationUrl(int $tender_id): ?string
+    {
+        return self::supplierCabinetUrl(self::CABINET_TENDER_APPLICATION, $tender_id);
+    }
+
+    public static function supplierTenderParticipationUrl(int $tender_id): ?string
+    {
+        return self::supplierCabinetUrl(self::CABINET_TENDER_PARTICIPATION, $tender_id);
+    }
+
+    private static function supplierCabinetUrl(string $route, int $id): ?string
+    {
+        return wa()->getRouteUrl('pb2b/' . $route, array('role' => 'supplier', 'id' => $id));
+    }
+
     static public function resolveTenderDeadline(string $end_at, bool $include_expired): array
     {
         $label = '';

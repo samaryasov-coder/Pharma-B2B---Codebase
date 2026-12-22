@@ -79,7 +79,7 @@ class pb2bTenderSmokeTestCli extends waCliController
 
     private function testObjectPersistHelpers(): void
     {
-        $methods = pb2bTender::getCreateModalMethods();
+        $methods = pb2bTenderService::getCreateModalMethods();
         $this->assert('Create modal methods is array', is_array($methods) && count($methods) > 0);
 
         $codes = array();
@@ -96,11 +96,11 @@ class pb2bTenderSmokeTestCli extends waCliController
         $this->assert('TenderApplication bogus status rejected', !pb2bTenderApplication::isAllowedStatus('published'));
         $this->assert(
             'TenderApplication draft→submitted allowed',
-            pb2bTenderApplication::isAllowedTransition('draft', 'submitted')
+            pb2bTenderApplicationStatusService::isAllowedTransition('draft', 'submitted')
         );
         $this->assert(
             'TenderApplication withdrawn is frozen',
-            !pb2bTenderApplication::isAllowedTransition('withdrawn', 'draft')
+            !pb2bTenderApplicationStatusService::isAllowedTransition('withdrawn', 'draft')
         );
         $empty = new pb2bTenderApplication();
         $this->assert('New TenderApplication cannot submit', !$empty->canSubmit());
@@ -256,13 +256,7 @@ class pb2bTenderSmokeTestCli extends waCliController
             );
             $this->assert('Create price_request draft', (int) $tender->id > 0);
 
-            $application_service = new pb2bTenderApplicationService();
-            $empty_stage_ids = $application_service->getParticipationSteps($tender);
-            $this->assert(
-                'No nonprice stage when tender has no criteria',
-                !in_array(pb2bTenderParticipationStep::NON_PRICE, $empty_stage_ids, true)
-                    && $application_service->getCurrentParticipationStep($empty_stage_ids, null, $tender) === pb2bTenderParticipationStep::PROPOSAL
-            );
+            $this->assert('New tender has no criteria', !$tender->getCriteria());
 
             $service->updateFromBuyer(
                 (int) $tender->id,
@@ -284,7 +278,7 @@ class pb2bTenderSmokeTestCli extends waCliController
                             'name' => 'Smoke позиция',
                             'qty' => 2,
                             'unit' => 'шт.',
-                            'max_price_no_vat' => 100,
+                            'price_without_vat' => 100,
                             'vat_rate' => '20%',
                             'delivery_place' => 'Москва',
                             'sort' => 0,
@@ -299,13 +293,6 @@ class pb2bTenderSmokeTestCli extends waCliController
                 'GET returns saved item',
                 !empty($detail['items'][0]['name']) && $detail['items'][0]['name'] === 'Smoke позиция'
             );
-            $criteria_stage_ids = $application_service->getParticipationSteps($tender);
-            $this->assert(
-                'Nonprice stage shown when tender has criteria',
-                in_array(pb2bTenderParticipationStep::NON_PRICE, $criteria_stage_ids, true)
-                    && $application_service->getCurrentParticipationStep($criteria_stage_ids, null, $tender) === pb2bTenderParticipationStep::NON_PRICE
-            );
-
             $published = $service->publishFromBuyer((int) $tender->id, (int) $company->id, 'smoke', $actor);
             $statuses = (array) pb2bWaproHelper::getConfigOption('tender_statuses', 'id');
             $status_code = (string) ($statuses[(int) ($published->data['status'] ?? 0)]['code'] ?? '');
@@ -314,6 +301,23 @@ class pb2bTenderSmokeTestCli extends waCliController
                 $status_code === pb2bTenderStatus::PUBLISHED->value,
                 $status_code
             );
+
+            $supplier_row = (new pb2bCompanyModel())->query(
+                'SELECT id FROM pb2b_company WHERE supplier = 1 AND IFNULL(deleted, 0) = 0 AND id <> ? ORDER BY id ASC LIMIT 1',
+                (int) $company->id
+            )->fetchAssoc();
+            if (!empty($supplier_row['id'])) {
+                $participation = (new pb2bTenderApplicationService())->getParticipation(
+                    (int) $published->id,
+                    new pb2bCompany((int) $supplier_row['id'])
+                );
+                $this->assert(
+                    'Criteria stage opens when a published tender has criteria',
+                    $participation['steps']['criteria']['required'] === true
+                        && $participation['steps']['criteria']['completed'] === false
+                        && $participation['step'] === pb2bTenderParticipationStep::CRITERIA->value
+                );
+            }
 
             $item_row = (new waModel())->query(
                 'SELECT COUNT(*) AS cnt FROM pb2b_tender_item WHERE tender_id = ?',
@@ -414,7 +418,7 @@ class pb2bTenderSmokeTestCli extends waCliController
                             'name' => 'Smoke lot',
                             'qty' => 10,
                             'unit' => 'шт.',
-                            'max_price_no_vat' => 1000,
+                            'price_without_vat' => 1000,
                             'vat_rate' => '20%',
                             'delivery_place' => 'Москва',
                             'sort' => 0,
@@ -1319,7 +1323,7 @@ class pb2bTenderSmokeTestCli extends waCliController
                         'name' => 'Smoke lot',
                         'qty' => 10,
                         'unit' => 'шт.',
-                        'max_price_no_vat' => 1000,
+                        'price_without_vat' => 1000,
                         'vat_rate' => '20%',
                         'delivery_place' => 'Москва',
                         'sort' => 0,
@@ -1405,8 +1409,7 @@ class pb2bTenderSmokeTestCli extends waCliController
             'tender_id' => $tender_id,
             'supplier_company_id' => $supplier_id,
             'status' => pb2bTenderApplication::STATUS_DRAFT,
-            'nonprice_done' => 1,
-            'approval_status' => 'not_required',
+            'criteria_status' => null,
             'qualification_status' => 'not_required',
             'admission_status' => 'pending',
         ));

@@ -15,6 +15,7 @@ class pb2bTenderPublishController extends waJsonController
             return;
         }
 
-        $this->response = $tender->publish(waRequest::post('reason', null, waRequest::TYPE_STRING_TRIM));
+        $reason = waRequest::post('reason', null, waRequest::TYPE_STRING_TRIM);
+        $this->response = (new pb2bTenderStatusService())->publish($tender, $reason);
     }
 }

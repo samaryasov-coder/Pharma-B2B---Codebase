@@ -53,7 +53,7 @@
             {if ($item.tender.type.code|default:'' != 'prequalification')}
                 <div class="supplier-tender-card__price">
                     <span class="supplier-tender-card__side-label">Начальная цена контракта</span>
-                    <span class="supplier-tender-card__price-value">{if !$item.tender.hide_initial_price|default:false && $item.tender.budget|default:0 > 0}{$item.tender.budget|number_format:2:',':' '|regex_replace:'/([,]00|0)$/':''} ₽{else}Не указан{/if}</span>
+                    <span class="supplier-tender-card__price-value">{if !$item.tender.hide_initial_price|default:false && $item.tender.total_price_with_vat|default:0 > 0}{$item.tender.total_price_with_vat|number_format:2:',':' '|regex_replace:'/([,]00|0)$/':''} ₽{else}Не указан{/if}</span>
                 </div>
             {/if}
             <div class="supplier-tender-card__deadline">

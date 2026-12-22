@@ -47,6 +47,11 @@ class pb2bTenderApplicationItem extends pb2bWaproObject
         $vat = trim((string) ($data['vat_rate'] ?? ''));
         $data['vat_rate'] = $vat !== '' ? $vat : null;
 
+        if (array_key_exists('comment', $data)) {
+            $comment = trim((string) $data['comment']);
+            $data['comment'] = $comment !== '' ? $comment : null;
+        }
+
         $winner_via_service = !empty($data['_winner_via_service']);
         unset($data['_winner_via_service']);
         if (empty($this->id)) {

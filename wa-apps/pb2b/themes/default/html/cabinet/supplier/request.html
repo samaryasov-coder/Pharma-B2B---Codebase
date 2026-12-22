@@ -57,6 +57,13 @@
                                             </div>
                                         {/if}
                                     </div>
+                                    {assign var=reason value=$item->getRejectionReason()}
+                                    {if $reason}
+                                        <div class="comment-block revoke">
+                                            <span class="comment-title">Причина отклонения</span>
+                                            <span class="comment-text">{$reason|escape}</span>
+                                        </div>
+                                    {/if}
                                     <div class="provider-content">
                                     </div>
                                 </div>

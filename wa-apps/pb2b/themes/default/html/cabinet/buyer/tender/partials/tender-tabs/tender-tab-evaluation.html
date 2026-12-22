@@ -1,6 +1,8 @@
+{assign var=review_started value=$tender->isReviewStarted()}
 <div
     class="tab-content tender-page__panel tender-page__panel--evaluation"
     data-tab="evaluation"
+    data-review-started="{$review_started|intval}"
     role="tabpanel"
     hidden
 >
@@ -28,7 +30,7 @@
         <div class="tender-evaluation__review">
             <p class="des js-buyer-evaluation-hint">После окончания приёма начните рассмотрение, чтобы сравнить предложения.</p>
             <span class="js-buyer-evaluation-started"{if !$review_started} hidden{/if}>Рассмотрение начато</span>
-            <button type="button" class="button primary js-buyer-start-review"{if !$permissions.can_start_review} disabled{/if}{if $review_started} hidden{/if}>Начать рассмотрение заявок</button>
+            <button type="button" class="button primary js-buyer-start-review"{if !$can_start_review} disabled{/if}{if $review_started} hidden{/if}>Начать рассмотрение заявок</button>
         </div>
         <div class="tender-evaluation__loading js-buyer-evaluation-loading" role="status" hidden>Загрузка…</div>
         <div class="tender-evaluation__error js-buyer-evaluation-error" role="alert" hidden></div>

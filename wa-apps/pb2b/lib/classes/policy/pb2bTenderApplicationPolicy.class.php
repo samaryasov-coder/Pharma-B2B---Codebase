@@ -9,7 +9,8 @@ class pb2bTenderApplicationPolicy
 
     public static function update(pb2bTenderApplication $application, pb2bCompany $company): bool
     {
-        return self::ownsAsSupplier($application, $company);
+        return !empty($application->data['supplier_company_id'])
+            && (int) $application->data['supplier_company_id'] === (int) $company->id;
     }
 
     public static function submit(pb2bTenderApplication $application, pb2bCompany $company): bool

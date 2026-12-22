@@ -16,11 +16,34 @@ enum pb2bTenderStatus: string
     case UNSUCCESSFUL = 'unsuccessful';
     case SUSPENDED = 'suspended';
 
+    public static function reviewStartedStatuses(): array
+    {
+        return array(
+            self::REVIEW_AND_ADMISSION,
+            self::REBIDDING,
+            self::AUCTION,
+            self::EVALUATION,
+            self::SUMMARIZING_RESULTS,
+            self::CONTRACT_SIGNING,
+            self::ARCHIVED,
+        );
+    }
+
     public static function tryFromId(int $id): ?self
     {
         $values = (array) pb2bWaproHelper::getConfigOption('tender_statuses', 'id');
 
         return self::tryFrom((string) ($values[$id]['code'] ?? ''));
+    }
+
+    public function name(): string
+    {
+        return pb2bWaproHelper::getConfigOption('tender_statuses', 'code')[$this->value]['name'] ?? '';
+    }
+
+    public function type(): string
+    {
+        return pb2bWaproHelper::getConfigOption('tender_statuses', 'code')[$this->value]['tone'] ?? 'info';
     }
 
     public function id(): int

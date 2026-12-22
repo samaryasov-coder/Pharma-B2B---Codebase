@@ -25,10 +25,10 @@
                         <p class="detail-row__text">
                             Ограничение предложений указанных в заявке стоимости:
                             <strong class="detail-row__value">
-                                {if $notice.hide_initial_price || !isset($notice.budget) || $notice.budget <= 0}
+                                {if $notice.hide_initial_price || !isset($notice.total_price_with_vat) || $notice.total_price_with_vat <= 0}
                                     Не указан
                                 {else}
-                                    Максимальная цена заявки {$notice.budget|number_format:0:',':' '|escape} ₽
+                                    Максимальная цена заявки {$notice.total_price_with_vat|number_format:0:',':' '|escape} ₽
                                 {/if}
                             </strong>
                         </p>

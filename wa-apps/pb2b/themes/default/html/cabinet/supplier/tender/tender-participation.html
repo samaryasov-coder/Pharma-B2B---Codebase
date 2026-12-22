@@ -2,10 +2,9 @@
     class="cabinet-container js-cabinet-page"
     data-page="participation"
     data-role="supplier"
-    data-id="{$tender.id|escape}"
-    data-application-id="{$application.id|default:0|escape}"
+    data-id="{$tender_id|escape}"
+    data-current-step="{$step|escape}"
 >
-    {assign var=application_status value=$application.data.status|default:''}
     <div class="tender-participation">
         {include file="html/cabinet/partials/page-header.html"
             page_header_title="Подача заявки на участие в тендере"
@@ -15,49 +14,89 @@
 
         <nav class="tender-participation__panel" aria-label="Этапы участия">
             <ol class="tender-participation__steps js-participation-steps">
-                {foreach $steps as $index => $stage}
-                    {assign var=completed value=$stage->value == 'nonPrice' && $nonprice_done}
-                    <li class="tender-participation__step-item{if $completed} is-completed{/if}" data-step="{$stage->value|escape}"{if $stage->value == $step} aria-current="step"{/if}>
-                        <span class="tender-participation__node" aria-hidden="true">
-                            {if $completed}
-                                <svg width="16" height="16"><use href="#icon-check"></use></svg>
-                            {else}
-                                {$index + 1}
-                            {/if}
-                        </span>
-                        {if $step == 'proposal' && $stage->value == 'nonPrice'}
-                            <a class="tender-participation__step-label" href="{$participation_url|escape}?step={$stage->value|escape}"{if $completed} aria-label="{$stage->name()|escape}, шаг завершён"{/if}>{$stage->name()|escape}</a>
-                        {elseif $stage->value == $step}
-                            <strong>{$stage->name()|escape}</strong>
-                        {else}
-                            <span class="tender-participation__step-label">{$stage->name()|escape}</span>
-                        {/if}
-                    </li>
+                {foreach $steps as $code => $stage}
+                    {if $stage.required}
+                        {assign var="locked" value=($code == 'proposal' && $step != 'proposal')}
+                        <li class="tender-participation__step-item{if $stage.completed} is-completed{/if}{if $locked} is-locked{/if}{if $code == $step} is-current{/if}" data-step="{$code|escape}"{if $code == $step} aria-current="step"{/if}>
+                            <button type="button" class="button link js-participation-step" data-target-step="{$code|escape}"{if $locked} disabled{/if}>
+                                <span class="tender-participation__node" aria-hidden="true">
+                                    <span class="tender-participation__step-check">
+                                        <svg width="16" height="16"><use href="#icon-check"></use></svg>
+                                    </span>
+                                    <span class="tender-participation__step-lock">
+                                        <svg width="14" height="14" viewBox="0 0 14 14">
+                                            <path fill="currentColor" fill-rule="evenodd" d="M7 .875a3.0625 3.0625 0 0 0-3.0625 3.0625v1.75a1.75 1.75 0 0 0-1.75 1.75v3.9375a1.75 1.75 0 0 0 1.75 1.75h6.125a1.75 1.75 0 0 0 1.75-1.75V7.4375a1.75 1.75 0 0 0-1.75-1.75v-1.75A3.0625 3.0625 0 0 0 7 .875Zm2.1875 4.8125v-1.75a2.1875 2.1875 0 1 0-4.375 0v1.75h4.375Z"/>
+                                        </svg>
+                                    </span>
+                                    <span class="tender-participation__step-number">{$stage.number|escape}</span>
+                                </span>
+                                <span class="tender-participation__step-label">{$stage.name|escape}</span>
+                            </button>
+                        </li>
+                    {/if}
                 {/foreach}
             </ol>
         </nav>
 
-        {if $step == 'nonPrice'}
-            {include file="html/cabinet/supplier/tender/partials/tender-participation/tender-participation-nonprice.html"}
-            {if $can_edit}
-                <div class="tender-participation__footer">
-                    <button type="button" class="button primary js-participation-save-next">Далее</button>
+        <p class="js-participation-status" role="status" data-loading="Загрузка…" data-blocked="Сначала заполните предыдущий этап." hidden></p>
+
+        {foreach $steps as $code => $stage}
+            {if $stage.required}
+                <div data-participation-panel="{$code|escape}"{if $code != $step} hidden{/if}>
+                    <div class="js-participation-content" hidden>
+                        {if $code == 'criteria'}
+                            {include file="html/cabinet/supplier/tender/partials/tender-participation/tender-participation-criteria.html"}
+                        {elseif $code == 'approval'}
+                            {include file="html/cabinet/supplier/tender/partials/tender-participation/tender-participation-approval.html"}
+                        {elseif $code == 'proposal'}
+                            {include file="html/cabinet/supplier/tender/partials/tender-participation/tender-participation-proposal.html"}
+                        {/if}
+                    </div>
                 </div>
             {/if}
-        {elseif $step == 'proposal'}
-            {include file="html/cabinet/supplier/tender/partials/tender-participation/tender-participation-proposal.html"}
-            {if $can_edit}
-                <footer class="tender-participation__footer tender-participation__footer--proposal">
-                    <a class="button outline large" href="{$back_url|escape}">Отменить</a>
-                    <button type="button" class="button primary large js-participation-go-documents" data-sub="documents" data-proposal-action="lots">
-                        Перейти к документам
-                    </button>
-                    <button type="button" class="button primary large js-participation-submit" data-proposal-action="documents" data-submit="{if $application_status == 'submitted'}0{else}1{/if}" hidden>
-                        {if $application_status == 'submitted'}Сохранить изменения{else}Подать заявку{/if}
-                    </button>
-                </footer>
-            {/if}
-        {/if}
+        {/foreach}
+
+        <template class="js-participation-document-template">
+            <div class="document-card" data-doc>
+                <div class="document-card-content">
+                    <div class="content-section">
+                        <span class="indicator"></span>
+                        <span class="numb"></span>
+                    </div>
+                    <div class="content-body">
+                        <div class="reviewer-content">
+                            <div class="content-title">
+                                <span class="text-p2"></span>
+                                {include file="html/cabinet/partials/badge.html" badge_class="status" badge_size="medium" badge_tone="warning" badge_text="Ожидает документ"}
+                            </div>
+                            <div class="comment-block">
+                                <span class="comment-title">Комментарий к требованию</span>
+                                <span class="comment-text"></span>
+                            </div>
+                        </div>
+                        <div class="provider-content"></div>
+                    </div>
+                </div>
+                <div class="document-card-footer">
+                    <a class="button ghost" target="_blank" hx-boost="false">
+                        <svg><use href="#icon-arrow-down-tray"></use></svg>
+                        Скачать шаблон
+                    </a>
+                    <div class="footer-actions"></div>
+                </div>
+            </div>
+        </template>
+
+        <footer class="tender-participation__footer tender-participation__footer--proposal">
+            <a class="button outline large" href="{$back_url|escape}">Отменить</a>
+            <div class="tender-participation__footer-actions">
+                {if $steps.criteria.required || $steps.approval.required}
+                    <button type="button" class="button secondary large js-participation-back" hidden>Назад</button>
+                    <button type="button" class="button primary large js-participation-save-next" disabled hidden>Продолжить</button>
+                {/if}
+                <button type="button" class="button primary large js-participation-submit" disabled hidden>{if $steps.proposal.completed}Сохранить изменения{else}Подать предложение{/if}</button>
+            </div>
+        </footer>
 
     </div>
 </div>

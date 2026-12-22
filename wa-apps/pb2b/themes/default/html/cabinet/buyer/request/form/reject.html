@@ -2,8 +2,8 @@
     <div class="content">
         <form id="request-reject-form" class="form">
             <div class="files-list">
-                {foreach $template_list as $template}
-                    <div class="file-item" data-id="{$template.id}">
+                {foreach $request_items as $item}
+                    <div class="file-item" data-id="{$item.id|intval}">
                         <div class="file-row">
                             <div class="file-info">
                             <span class="file-icon icon square">
@@ -12,7 +12,7 @@
 
                                 <div class="file-data">
                                     <div class="file-name">
-                                        {$template.template_name}.{$template.file.ext}
+                                        {$item.data.reviewer_name|escape}
                                     </div>
                                 </div>
                             </div>
@@ -25,7 +25,7 @@
 
                         <div class="textarea-box file-comment">
                             <textarea class="comment" name="comment" maxlength="300" placeholder="Введите причину"></textarea>
-                            <div class="char-counter">0/200</div>
+                            <div class="char-counter">0/300</div>
                         </div>
                     </div>
                 {/foreach}
@@ -38,7 +38,7 @@
             Отмена
         </button>
 
-        <button class="button destruct large" type="submit" form="request-reject-form">
+        <button class="button destruct large" type="submit" form="request-reject-form" disabled>
             Отклонить
         </button>
     </div>

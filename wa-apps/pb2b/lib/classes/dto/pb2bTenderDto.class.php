@@ -34,10 +34,11 @@ readonly class pb2bTenderDto extends pb2bBaseDto
     public ?string $start_at;
     public ?string $end_at;
     public ?string $opening_at;
-    public ?float $budget;
     public string $currency;
     public string $payment_terms;
     public string $delivery_terms;
+    public array $addresses;
+    public int $primary_address_index;
 
     /** @var list<int> */
     public array $invitations;
@@ -75,6 +76,9 @@ readonly class pb2bTenderDto extends pb2bBaseDto
         if (array_key_exists('documents', $data)) {
             $data['documents'] = self::normalizeDocuments($data['documents']);
         }
+        if (($data['addresses'] ?? null) === '') {
+            $data['addresses'] = array();
+        }
         parent::__construct($data);
     }
 
@@ -82,6 +86,7 @@ readonly class pb2bTenderDto extends pb2bBaseDto
     {
         $row = $this->toArray();
         unset($row['type'], $row['invitations'], $row['criteria'], $row['items'], $row['documents'], $row['classifiers']);
+        unset($row['addresses'], $row['primary_address_index']);
 
         return $row;
     }
@@ -109,6 +114,11 @@ readonly class pb2bTenderDto extends pb2bBaseDto
     public function hasDocuments(): bool
     {
         return $this->has('documents');
+    }
+
+    public function hasAddresses(): bool
+    {
+        return $this->has('addresses');
     }
 
     private static function normalizeInvitations($raw): array
@@ -208,17 +218,17 @@ readonly class pb2bTenderDto extends pb2bBaseDto
             $qty = (float) $qty;
             $file_link_id = (int) ($row['file_link_id'] ?? 0);
             $max_price = null;
-            if (array_key_exists('max_price_no_vat', $row) && $row['max_price_no_vat'] !== '' && $row['max_price_no_vat'] !== null) {
-                $max_price = (float) $row['max_price_no_vat'];
-            } elseif (array_key_exists('maxPriceNoVat', $row) && $row['maxPriceNoVat'] !== '' && $row['maxPriceNoVat'] !== null) {
-                $max_price = (float) $row['maxPriceNoVat'];
+            if (array_key_exists('price_without_vat', $row) && $row['price_without_vat'] !== '' && $row['price_without_vat'] !== null) {
+                $max_price = (float) $row['price_without_vat'];
+            } elseif (array_key_exists('priceWithoutVat', $row) && $row['priceWithoutVat'] !== '' && $row['priceWithoutVat'] !== null) {
+                $max_price = (float) $row['priceWithoutVat'];
             }
             $out[] = array(
                 'id' => $id,
                 'name' => $name,
                 'qty' => $qty,
                 'unit' => trim((string) ($row['unit'] ?? '')),
-                'max_price_no_vat' => $max_price,
+                'price_without_vat' => $max_price,
                 'vat_rate' => trim((string) ($row['vat_rate'] ?? $row['vatRate'] ?? '')),
                 'delivery_place' => trim((string) ($row['delivery_place'] ?? $row['deliveryPlace'] ?? '')),
                 'comment' => trim((string) ($row['comment'] ?? '')),

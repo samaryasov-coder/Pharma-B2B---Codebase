@@ -2,57 +2,27 @@
 
 class pb2bTenderApplicationItemResource extends pb2bBaseJsonResource
 {
-    private bool $include_prices = false;
-
-    private bool $include_winner = false;
-
-    protected array $casts = [
-        'int' => ['id', 'application_id', 'tender_item_id', 'sort'],
-        'string' => ['unit', 'vat_rate'],
-    ];
-
-    public function withPrices(bool $include = true): static
-    {
-        $this->include_prices = $include;
-
-        return $this;
-    }
-
-    public function withWinnerFlags(bool $include = true): static
-    {
-        $this->include_winner = $include;
-
-        return $this;
-    }
-
     public function toArray(): array
     {
         $row = self::waproRow($this->resource);
         $qty = $row['qty'] ?? null;
-        $out = array(
+        $price = $row['price_per_unit'] ?? null;
+
+        return array(
             'id' => (int) ($row['id'] ?? 0),
             'application_id' => (int) ($row['application_id'] ?? 0),
             'tender_item_id' => (int) ($row['tender_item_id'] ?? 0),
+            'name' => (string) ($row['name'] ?? ''),
             'qty' => $qty,
             'unit' => $row['unit'] ?? null,
             'vat_rate' => $row['vat_rate'] ?? null,
             'sort' => (int) ($row['sort'] ?? 0),
+            'price_per_unit' => $price,
+            'comment' => $row['comment'] ?? null,
+            'amount' => $qty !== null && $qty !== '' && $price !== null && $price !== ''
+                ? round((float) $qty * (float) $price, 2)
+                : null,
         );
-        if ($this->include_winner) {
-            $out['is_winner'] = !empty($row['is_winner']) ? 1 : 0;
-        }
-        if (!$this->include_prices) {
-            return $out;
-        }
-
-        $price = $row['price_per_unit'] ?? null;
-        $out['price_per_unit'] = $price;
-        $out['amount'] = null;
-        if ($qty !== null && $qty !== '' && $price !== null && $price !== '') {
-            $out['amount'] = round((float) $qty * (float) $price, 2);
-        }
-
-        return $out;
     }
 
     /**

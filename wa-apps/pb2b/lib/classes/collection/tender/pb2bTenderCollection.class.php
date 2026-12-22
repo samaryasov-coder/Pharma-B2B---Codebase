@@ -12,6 +12,16 @@ class pb2bTenderCollection extends pb2bWaproCollection
 
         $this->model->setJoin(array(
             array(
+                'right' => new pb2bAddressModel(),
+                'type' => 'LEFT',
+                'as' => 'PA',
+                'on' => array(
+                    'primary_address_id' => 'id',
+                    'entity_id' => array('value' => array('table' => $this->model->getTableName(), 'field' => 'id')),
+                    'entity_type' => array('value' => pb2bAddress::ENTITY_TYPE_TENDER),
+                ),
+            ),
+            array(
                 'right' => new pb2bCompanyModel(),
                 'type' => 'LEFT',
                 'as' => 'C',
@@ -28,31 +38,21 @@ class pb2bTenderCollection extends pb2bWaproCollection
             ),
         ));
 
-        $unavailable_tenders = new pb2bTenderModel();
-        $unavailable_tenders->setSelect(array('id' => null));
-        $unavailable_tenders->setWhere(array(
-            'is_deleted' => array('simile' => 'NOT IN', 'value' => array(0)),
-            'is_private' => array('simile' => 'NOT IN', 'value' => array(0)),
-            'id' => array('simile' => 'NOT IN', 'value' => array('sub' => $invitations)),
-        ), array(array(
-            'logic' => 'OR',
-            'fields' => array(
-                'is_deleted' => 1,
-                array(
-                    'logic' => 'AND',
-                    'fields' => array('is_private' => 1, 'id' => 1),
-                ),
-            ),
-        )));
-
         $visible_status_ids = pb2bTenderStatus::supplierVisibleIds();
 
         $where = array(
             'organizer_company_id' => array('simile' => '!=', 'value' => $filters['company_id']),
-            'id' => array('simile' => 'NOT IN', 'value' => array('sub' => $unavailable_tenders)),
+            'is_deleted' => array('simile' => 'IN', 'value' => array(0)),
+            'is_private' => array('value' => 0),
+            'id' => array('simile' => 'IN', 'value' => array('sub' => $invitations)),
             'status' => array('simile' => 'IN', 'value' => $visible_status_ids ?: array(-1)),
         );
-        $logic = array('organizer_company_id' => 1, 'id' => 1, 'status' => 1);
+        $logic = array(
+            'organizer_company_id' => 1,
+            'is_deleted' => 1,
+            'status' => 1,
+            array('logic' => 'OR', 'fields' => array('is_private' => 1, 'id' => 1)),
+        );
 
         if ($filters['type'] !== null) {
             $type = pb2bTenderType::tryFrom($filters['type']);

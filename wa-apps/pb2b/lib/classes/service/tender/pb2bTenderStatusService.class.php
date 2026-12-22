@@ -189,7 +189,7 @@ class pb2bTenderStatusService
                 'field' => 'end_at',
                 'message' => 'Укажите конечный срок подачи заявок',
             );
-        } elseif ($tender->isReceptionDeadlinePassed()) {
+        } elseif (!$tender->isApplicationDeadlineOpen()) {
             $issues[] = array(
                 'step' => 'purchase_params',
                 'field' => 'end_at',
@@ -207,13 +207,14 @@ class pb2bTenderStatusService
 
         if ($type_code === pb2bTenderType::PRICE_REQUEST->value) {
             $has_ready_item = false;
+            $has_missing_price = false;
             foreach ($tender->getItems() as $item) {
+                if ((float) ($item['price_without_vat'] ?? 0) <= 0) $has_missing_price = true;
                 if (trim((string) $item['name']) !== ''
                     && (float) $item['qty'] > 0
                     && trim((string) $item['unit']) !== ''
                     && trim((string) $item['delivery_place']) !== '') {
                     $has_ready_item = true;
-                    break;
                 }
             }
             if (!$has_ready_item) {
@@ -221,6 +222,13 @@ class pb2bTenderStatusService
                     'step' => 'lots',
                     'field' => 'items',
                     'message' => 'Заполните хотя бы одну позицию, чтобы продолжить',
+                );
+            }
+            if ($has_missing_price) {
+                $issues[] = array(
+                    'step' => 'lots',
+                    'field' => 'items',
+                    'message' => 'Укажите цену больше нуля для каждой позиции',
                 );
             }
         }

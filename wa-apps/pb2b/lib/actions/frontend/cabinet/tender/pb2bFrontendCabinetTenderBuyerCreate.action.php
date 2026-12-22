@@ -9,13 +9,13 @@ class pb2bFrontendCabinetTenderBuyerCreateAction extends pb2bFrontendCabinetActi
         $type_code = trim((string) waRequest::get('type', '', waRequest::TYPE_STRING_TRIM));
         if ($type_code === '') $type_code = pb2bTenderType::PRICE_REQUEST->value;
 
-        $type_row = pb2bTender::getTypeConfigByCode($type_code);
+        $type_row = pb2bTenderService::getTypeConfigByCode($type_code);
         if ($type_row === null) {
             $this->redirectToBuyerTendersList();
             return;
         }
 
-        $steps = pb2bTender::getCreateSteps($type_code);
+        $steps = pb2bTenderService::getCreateSteps($type_code);
         if (!$steps) {
             $this->redirectToBuyerTendersList();
             return;
@@ -27,7 +27,7 @@ class pb2bFrontendCabinetTenderBuyerCreateAction extends pb2bFrontendCabinetActi
             0,
             false,
             $steps,
-            pb2bTender::getCreateTitle($type_code, false)
+            pb2bTenderService::getCreateTitle($type_code, false)
         );
         $this->renderTenderFormTemplate();
     }

@@ -32,12 +32,12 @@ return [
     // HTML-страница мастера: редактирование (тип из БД)
     "cabinet/$ROLE_BUYER/tender/<id>/edit/" => 'frontend/cabinetTenderBuyerEdit',
     // Карточка/просмотр тендера покупателем
-    "cabinet/$ROLE_BUYER/tender/<id>/" => 'frontend/cabinetTender',
+    "cabinet/$ROLE_BUYER/tender/<id>/" => pb2bHelper::CABINET_TENDER,
     // Участие поставщика (шаги заявки) — до generic tender/<id>/
-    "cabinet/$ROLE_SUPPLIER/tender/<id>/application/" => 'frontend/cabinetTenderApplication',
-    "cabinet/$ROLE_SUPPLIER/tender/<id>/participation/" => 'frontend/cabinetTenderParticipation',
+    "cabinet/$ROLE_SUPPLIER/tender/<id>/application/" => pb2bHelper::CABINET_TENDER_APPLICATION,
+    "cabinet/$ROLE_SUPPLIER/tender/<id>/participation/" => pb2bHelper::CABINET_TENDER_PARTICIPATION,
     // Карточка/просмотр тендера поставщиком
-    "cabinet/$ROLE_SUPPLIER/tender/<id>/" => 'frontend/cabinetTender',
+    "cabinet/$ROLE_SUPPLIER/tender/<id>/" => pb2bHelper::CABINET_TENDER,
 
     "cabinet/$ROLE_BOTH/company-data/" => 'frontend/cabinetData',
     'cabinet/company-data/save/' => 'frontend/cabinetDataSave',
@@ -126,10 +126,11 @@ return [
 
     "api/$ROLE_SUPPLIER/tender/list/" => 'frontend/apiSupplierTenderList',
     "api/$ROLE_SUPPLIER/tender/<id>/documents/download/" => 'frontend/apiSupplierTenderDocumentsDownload',
-    "api/$ROLE_SUPPLIER/tender/<id>/save/" => 'frontend/apiSupplierTenderSave',
+    "api/$ROLE_SUPPLIER/tender/<id>/participation/" => 'frontend/apiSupplierTenderParticipation',
     "api/$ROLE_SUPPLIER/tender/<id>/submit/" => 'frontend/apiSupplierTenderSubmit',
     "api/$ROLE_SUPPLIER/tender/<id>/withdraw/" => 'frontend/apiSupplierTenderWithdraw',
     "api/$ROLE_SUPPLIER/tender/<id>/file/upload/" => 'frontend/apiSupplierTenderFileUpload',
+    "api/$ROLE_SUPPLIER/tender/<id>/applications/criteria/save/" => 'frontend/apiSupplierTenderApplicationCriterionSave',
     "api/$ROLE_SUPPLIER/tender/<id>/applications/<application_id>/documents/<document_id>/file/" => 'frontend/apiSupplierTenderApplicationDocumentFile',
     "api/$ROLE_SUPPLIER/tender/<id>/applications/<application_id>/criteria/<criterion_id>/file/" => 'frontend/apiSupplierTenderCriterionFile',
 
